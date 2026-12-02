@@ -1,66 +1,80 @@
+###############################################################################
+# MASTER .DOCKERIGNORE — HERMETIC CONTAINER BUILD CONTEXT
+###############################################################################
+
 # Version Control & CI/CD
 .git
+**/.git
 .gitignore
 .github
 
-# Secrets, Environment & Credentials (CRITICAL)
-.env
-.env.*
-*.env
+# Secrets, Environment & Credentials (CRITICAL, any depth)
+**/.env
+**/.envrc
+**/.env.*
+**/*.env
 !**/.env.example
-*.pem
-*.key
-*.pub
-id_rsa*
-id_ed25519*
-*.crt
-*.cer
-*.p12
-*.pfx
-cosign.key
-*.attestation
-sbom.*.json
-*.sops.*
-age/keys.txt
-*.vault
-secrets.yml
-group_vars/**/secrets.yml
+!**/*.env.example
+**/*.pem
+**/*.key
+**/*.pub
+**/id_rsa*
+**/id_ed25519*
+**/id_ecdsa*
+**/id_dsa*
+**/*.crt
+**/*.cer
+**/*.p12
+**/*.pfx
+**/cosign.key
+**/*.attestation
+**/sbom.*.json
+**/*.sops.*
+**/age/keys.txt
+**/*.vault
+**/vault.yml
+**/vault.yaml
+**/secrets.yml
+**/secrets.sops.yml*
+**/*.tfstate*
+**/*.tfvars
+**/*.tfvars.json
+**/.terraform
 inventory/hosts.ini
 inventory/hosts.mapping.yml
-
-# Sensitive templates (contain vault variable references)
+inventory/group_vars/**/secrets.yml
 **/Caddyfile.j2
 
 # Local Development Tooling & Binaries
+**/tools/bin
 tools/
-tools/bin/
 .tools/
 bin/
 
 # Python Virtual Environments & Caches
-.venv
-.uv
-__pycache__
-*.py[cod]
-*.pyd
-.pytest_cache
-.mypy_cache
-.ruff_cache
-.hypothesis
-.tox
-.nox
-.coverage
-.coverage.*
-htmlcov
-.ipynb_checkpoints
-*.egg-info
-dist
-build
+**/.venv
+**/.uv
+**/__pycache__
+**/*.py[cod]
+**/*.pyd
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.hypothesis
+**/.tox
+**/.nox
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/.ipynb_checkpoints
+**/*.egg-info
+**/dist
+**/build
 
 # Node Dependencies
-node_modules
-.pnpm
-.pnpm-store
+**/node_modules
+**/.pnpm
+**/.pnpm-store
 
 # Documentation & Tests
 docs
@@ -77,16 +91,24 @@ docker-compose*.yml
 # IDEs & OS Metadata
 .idea/
 .vscode/
-.DS_Store
-Thumbs.db
-*~
-*.swp
+**/.DS_Store
+**/Thumbs.db
+**/*~
+**/*.swp
 
 # Logs & Temporary Files
-*.log
-logs
-tmp
-temp
-*.bak
-*.tmp
-*.retry
+**/*.log
+**/logs
+**/tmp
+**/temp
+**/*.bak
+**/*.tmp
+**/*.retry
+
+# AI Tooling & Task Tracking Metadata
+odd/
+.codegraph/
+.engram/
+.atl/
+openspec/
+audit/
