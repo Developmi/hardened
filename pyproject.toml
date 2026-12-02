@@ -10,20 +10,20 @@ dependencies = [
     "ansible-vault==4.1.0",
     "detect-secrets==1.5.0",
     "jinja2==3.1.6",
-    "pre-commit==4.6.0",
-    "pyyaml==6.0.3",
+    "pre-commit==4.7.0",
+    "pyyaml==6.0.4",
 ]
 
 [dependency-groups]
 dev = [
     "pip-audit==2.10.1",
-    "yamllint>=1.38.0",
-    "zizmor>=1.26.1",
+    "yamllint==1.38.0",
+    "zizmor==1.33.1",
 ]
 test = [
-    "molecule>=26.6.0",
-    "molecule-plugins[docker]>=26.7.15",
-    "pytest>=9.1.1",
-    "pytest-ansible>=26.6.0",
-    "testinfra>=6.0.0",
+    "molecule==26.6.0",
+    "molecule-plugins[docker]==26.11.0",
+    "pytest==9.2.0",
+    "pytest-ansible==26.11.0",
+    "testinfra==6.0.0",
 ]
