@@ -1,0 +1,95 @@
+name: Build & Security
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security-scan:
+    name: Security Gates (Trivy & pip-audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+
+      - name: Install pinned tools
+        run: make tools
+
+      - name: Verify toolchain
+        run: make doctor
+
+      - name: Sync Python dev dependencies
+        run: tools/bin/uv sync --locked --group dev
+
+      - name: Ensure retired vault file is not tracked
+        run: |
+          if git ls-files --error-unmatch inventory/group_vars/all/secrets.yml >/dev/null 2>&1; then
+            echo "ERROR: inventory/group_vars/all/secrets.yml is tracked in git."
+            exit 1
+          fi
+
+      - name: Run Make security gates (SARIF)
+        env:
+          SARIF: "1"
+        run: make test-security
+
+      - name: Upload SARIF artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif
+          path: sarif/*.sarif
+          if-no-files-found: warn
+
+  upload-sarif:
+    name: Upload SARIF to Code Scanning
+    needs: security-scan
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Download SARIF artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trivy-sarif
+          path: sarif
+
+      - name: Upload scan-fs SARIF
+        if: always() && hashFiles('sarif/scan-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # codeql-bundle-v2.27.6
+        with:
+          sarif_file: sarif/scan-fs.sarif
+          category: trivy-scan-fs
+
+      - name: Upload scan-config SARIF
+        if: always() && hashFiles('sarif/scan-config.sarif') != ''
+        uses: github/codeql-action/upload-sarif@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # codeql-bundle-v2.27.6
+        with:
+          sarif_file: sarif/scan-config.sarif
+          category: trivy-scan-config

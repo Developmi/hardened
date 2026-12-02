@@ -1,0 +1,113 @@
+name: Lint
+
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint & Static Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install pinned tools
+        run: make tools
+
+      - name: Verify toolchain
+        run: make doctor
+
+      - name: Sync Python dependencies
+        run: tools/bin/uv sync --locked --group dev
+
+      - name: Install Ansible collections
+        run: tools/bin/uv run --locked ansible-galaxy collection install -r requirements.yml
+
+      - name: Run Make lint gate
+        run: make lint
+
+  secrets:
+    name: Secret Scan (detect-secrets & gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Sync Python dependencies
+        run: uv sync --locked
+
+      - name: Scan for exposed secrets (detect-secrets)
+        run: |
+          uv run --locked detect-secrets scan \
+            --baseline .secrets.baseline \
+            --exclude-files 'roles/.*/(defaults|vars)/.*\.yml$' \
+            --exclude-files 'group_vars/.*\.yml' \
+            --exclude-files '^\.venv/' \
+            --exclude-files '^\.uv/' \
+            --exclude-files '^tools/bin/' \
+            --exclude-files '^\.git/' \
+            --all-files > secrets_report.json
+          uv run --locked python -c "
+          import json, sys
+          with open('secrets_report.json') as f:
+              results = json.load(f).get('results', {})
+          if results:
+              for path, items in results.items():
+                  print(f'Potential secret in {path} ({len(items)})')
+              sys.exit(1)
+          "
+
+      - name: Download and verify gitleaks (sha256)
+        run: |
+          set -eo pipefail
+          GITLEAKS_VERSION="8.23.3"
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          printf '%s  %s\n' \
+            "73a35edc2285afd689e712b8e0ebad3f2eaf94b0d67cd6e1f0ec693ac751bb4a" \
+            "/tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+
+      - name: Scan PR commits (gitleaks)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          MERGE_BASE=$(git merge-base "$BASE_SHA" HEAD)
+          /tmp/gitleaks git --redact --config .gitleaks.toml --log-opts="${MERGE_BASE}..HEAD" .
+
+      - name: Scan full history (gitleaks)
+        if: github.event_name != 'pull_request'
+        run: /tmp/gitleaks git --redact --config .gitleaks.toml --log-opts="--all" .
