@@ -16,7 +16,13 @@ status: active
 
 ### Changed
 
-- Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, and README closing sections reordered.
+- Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, README badges aligned to dynamic open-source endpoints, and `SECURITY.md` updated for `8.x`.
+- Toolchain & CI/CD: added deterministic `tools/` installer (`tools/install.sh`, `tools/versions.mk`), Trivy/exception/dockerignore Make targets, `uv` + `docker-compose` Dependabot coverage, and consolidated GitHub Actions into `lint.yml`, `test.yml`, and `build.yml`.
+
+### Security
+
+- Dependencies: upgraded `wcmatch` (`10.1` -> `11.2`) to resolve `CVE-2026-132276` and pinned `[dependency-groups]` in `pyproject.toml`.
+- Containers: isolated `apps/portainer/docker-compose.yml` behind `tecnativa/docker-socket-proxy:v0.6.0`, added `cap_drop: [ALL]` to `observability-stack-docker-compose.yml.j2`, added `cpus`/`pids` resource limits across `apps/*/docker-compose.yml`, and aligned `.dockerignore` to depth-matching secret exclusions.
 
 ### Fixed
 

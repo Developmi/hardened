@@ -32,7 +32,8 @@ stack/
 ├── ansible.cfg              # Ansible runtime configuration
 ├── requirements.yml         # Ansible Galaxy collection dependencies
 ├── pyproject.toml           # Python project metadata (uv toolchain)
-├── requirements.txt         # Legacy pip requirements (immutable)
+├── uv.lock                  # Locked Python dependency graph (uv)
+├── .python-version          # Pinned Python interpreter version
 ├── .pre-commit-config.yaml  # Pre-commit hook configuration
 ├── .ansible-lint            # Ansible lint configuration
 └── .yamllint                # YAML lint configuration
@@ -362,11 +363,11 @@ The Makefile is the primary operational interface. All targets run through the `
 
 ### CI Workflows (`.github/workflows/`)
 
-| Workflow             | Purpose                           |
-| -------------------- | --------------------------------- |
-| `ansible-lint.yml`   | Ansible role and playbook linting |
-| `ci.yml`             | Full CI pipeline                  |
-| `security-audit.yml` | Security scanning                 |
+| Workflow    | Purpose                                 |
+| ----------- | --------------------------------------- |
+| `build.yml` | Trivy security scans & `pip-audit`      |
+| `lint.yml`  | Make lint, `detect-secrets`, `gitleaks` |
+| `test.yml`  | Playbook syntax & inventory checks      |
 
 ---
 
