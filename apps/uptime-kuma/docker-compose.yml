@@ -46,7 +46,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 

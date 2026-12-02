@@ -1,22 +1,74 @@
 # Docker Compose - user-managed reference blueprint
-# Portainer Server (Hardened)
+# Portainer Server (Hardened with docker-socket-proxy)
 # SECURITY NOTICE: Bind to Tailscale IP or localhost only; never expose 0.0.0.0 publicly.
 
 services:
+  docker-socket-proxy:
+    image: ${DOCKER_SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:v0.6.0}
+    container_name: portainer-socket-proxy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /run:noexec,nosuid,nodev
+      - /tmp:noexec,nosuid,nodev
+    environment:
+      POST: 1
+      GET: 1
+      DELETE: 1
+      PUT: 1
+      AUTH: 1
+      CONTAINERS: 1
+      IMAGES: 1
+      INFO: 1
+      NETWORKS: 1
+      SERVICES: 1
+      SESSION: 1
+      SWARM: 1
+      SYSTEM: 1
+      TASKS: 1
+      VOLUMES: 1
+      EXEC: 0
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      DISTRIBUTION: 0
+      NODES: 0
+      PLUGINS: 0
+      SECRETS: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - portainer_proxy_net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "128M"
+          pids: 64
+
   portainer:
     image: ${PORTAINER_IMAGE:-portainer/portainer-ce:2.45.2-alpine}
     container_name: portainer
     restart: unless-stopped
+    command: ["-H", "tcp://docker-socket-proxy:2375"]
+    depends_on:
+      - docker-socket-proxy
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - portainer_data:/data
     ports:
       # Bind to localhost or Tailscale IP only
       - "${PORTAINER_BIND_IP:-127.0.0.1}:${PORTAINER_PORT:-9443}:9443"
       - "${PORTAINER_BIND_IP:-127.0.0.1}:${PORTAINER_TUNNEL_PORT:-8000}:8000"
     networks:
+      - portainer_proxy_net
       - portainer_net
     healthcheck:
       test: ["CMD-SHELL", "wget --no-check-certificate -q -O /dev/null https://localhost:9443/api/status || exit 1"]
@@ -29,6 +81,7 @@ services:
         limits:
           cpus: "2.0"
           memory: "2G"
+          pids: 256
         reservations:
           cpus: "0.5"
           memory: "256M"
@@ -38,5 +91,8 @@ volumes:
     name: portainer_data
 
 networks:
+  portainer_proxy_net:
+    driver: bridge
+    internal: true
   portainer_net:
     driver: bridge
