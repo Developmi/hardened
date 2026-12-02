@@ -11,7 +11,7 @@ x-twenty-env: &twenty_env
 
 services:
   twenty-db:
-    image: ${TWENTY_DB_IMAGE:-postgres:17.11-alpine}
+    image: ${TWENTY_DB_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     container_name: twenty-db
     restart: always
     init: true
@@ -53,7 +53,7 @@ services:
           memory: 256m
 
   twenty-valkey:
-    image: ${TWENTY_VALKEY_IMAGE:-valkey/valkey:9.1.1}
+    image: ${TWENTY_VALKEY_IMAGE:-valkey/valkey:9.1.4-alpine@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b3893f0}
     container_name: twenty-valkey
     restart: always
     init: true
@@ -92,7 +92,7 @@ services:
           memory: 128m
 
   twenty:
-    image: ${TWENTY_IMAGE:-twentycrm/twenty:v2.46.0}
+    image: ${TWENTY_IMAGE:-twentycrm/twenty:v2.65.1@sha256:be75cb8e66e1ae66e9cd934e92ef3b439afd9d9f46b718b79d03a0bafc3242a5}
     container_name: twenty
     restart: unless-stopped
     init: true
@@ -134,7 +134,7 @@ services:
           memory: 512m
 
   twenty-worker:
-    image: ${TWENTY_IMAGE:-twentycrm/twenty:v2.46.0}
+    image: ${TWENTY_IMAGE:-twentycrm/twenty:v2.65.1@sha256:be75cb8e66e1ae66e9cd934e92ef3b439afd9d9f46b718b79d03a0bafc3242a5}
     container_name: twenty-worker
     restart: unless-stopped
     init: true

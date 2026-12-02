@@ -14,7 +14,7 @@ x-uptime-kuma-env: &uptime_kuma_env
 
 services:
   uptime-kuma:
-    image: ${UPTIME_KUMA_IMAGE:-louislam/uptime-kuma:2.5.6}
+    image: ${UPTIME_KUMA_IMAGE:-louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e}
     container_name: uptime-kuma
     restart: unless-stopped
     user: "1000:1000"

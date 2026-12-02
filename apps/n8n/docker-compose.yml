@@ -45,7 +45,7 @@ x-n8n-env: &n8n_env
 
 services:
   n8n:
-    image: ${N8N_IMAGE:-n8nio/n8n:2.43.5}
+    image: ${N8N_IMAGE:-n8nio/n8n:3.4.1@sha256:95f4fabd308669b35761ccf5b0d0a63526da06135e7e44d19d14694dbfd340be}
     container_name: n8n
     restart: unless-stopped
     init: true
@@ -86,7 +86,7 @@ services:
           memory: 256m
 
   n8n-worker:
-    image: ${N8N_IMAGE:-n8nio/n8n:2.43.5}
+    image: ${N8N_IMAGE:-n8nio/n8n:3.4.1@sha256:95f4fabd308669b35761ccf5b0d0a63526da06135e7e44d19d14694dbfd340be}
     container_name: n8n-worker
     restart: unless-stopped
     init: true
@@ -127,7 +127,7 @@ services:
       start_period: 20s
 
   n8n-runner:
-    image: ${N8N_RUNNER_IMAGE:-n8nio/runners:2.43.5}
+    image: ${N8N_RUNNER_IMAGE:-n8nio/runners:3.4.1@sha256:af4968cc88a80f7d243afe2ac135b0caa02e84b8f5512f3bbc5e143247fbb544}
     container_name: n8n-runner
     restart: unless-stopped
     init: true
@@ -157,7 +157,7 @@ services:
       - n8n_net
 
   postgres:
-    image: ${N8N_DB_IMAGE:-postgres:17.11-alpine}
+    image: ${N8N_DB_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     container_name: n8n-db
     restart: always
     init: true
@@ -199,7 +199,7 @@ services:
           memory: 256m
 
   valkey:
-    image: ${N8N_VALKEY_IMAGE:-valkey/valkey:9.1.1}
+    image: ${N8N_VALKEY_IMAGE:-valkey/valkey:9.1.4-alpine@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b3893f0}
     container_name: n8n-valkey
     restart: always
     init: true

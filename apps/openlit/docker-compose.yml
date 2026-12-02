@@ -37,7 +37,7 @@ x-openlit-env: &openlit_env
 
 services:
   clickhouse:
-    image: ${OPENLIT_CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.9.19.9-alpine}
+    image: ${OPENLIT_CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.9.43-alpine@sha256:ce19193014dc384262adc76fe619575cb264bbeb695033261a238052c1a3f5a5}
     container_name: clickhouse
     restart: always
     init: true
@@ -79,7 +79,7 @@ services:
           memory: 512m
 
   openlit:
-    image: ${OPENLIT_IMAGE:-ghcr.io/openlit/openlit:2.1.0}
+    image: ${OPENLIT_IMAGE:-ghcr.io/openlit/openlit:2.2.0@sha256:ccbd488310746cd6174659435917212856f16aacc0e520e4d78235baec3b7d4e}
     container_name: openlit
     restart: unless-stopped
     init: true

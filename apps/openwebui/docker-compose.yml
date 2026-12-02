@@ -19,7 +19,7 @@ x-openwebui-env: &openwebui_env
 
 services:
   postgres:
-    image: ${OPENWEBUI_DB_IMAGE:-postgres:17.11-alpine}
+    image: ${OPENWEBUI_DB_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     container_name: openwebui-db
     restart: always
     init: true
@@ -61,7 +61,7 @@ services:
           memory: 256m
 
   valkey:
-    image: ${OPENWEBUI_VALKEY_IMAGE:-valkey/valkey:9.1.1}
+    image: ${OPENWEBUI_VALKEY_IMAGE:-valkey/valkey:9.1.4-alpine@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b3893f0}
     container_name: openwebui-cache
     restart: always
     init: true
@@ -105,7 +105,7 @@ services:
           memory: 128m
 
   openwebui:
-    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:v0.12.1}
+    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22}
     container_name: openwebui
     restart: unless-stopped
     init: true
