@@ -101,6 +101,10 @@
               {% for port in allowed_ports %}
               tcp dport {{ port }} accept
               {% endfor %}
+      {%- for rule in nftables_extra_input_rules | default([]) %}
+
+              {{ rule }}
+      {%- endfor %}
 
               # Deny Caddy admin + Prometheus API on ALL interfaces (private mesh).
               # Must precede the Docker bridge accept below: it closes the

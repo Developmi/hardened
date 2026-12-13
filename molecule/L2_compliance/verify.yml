@@ -102,3 +102,15 @@
           - "'installed' in _auditd_pkg_check.stdout"
         fail_msg: "auditd is missing on {{ inventory_hostname }}."
         success_msg: "auditd is installed."
+
+    - name: "THEN: Read rendered /etc/nftables.conf for backward-compatibility check"
+      ansible.builtin.slurp:
+        src: /etc/nftables.conf
+      register: _nftables_conf_raw
+
+    - name: "ASSERT: Default empty nftables_extra_input_rules preserves v8.0.0 nftables.conf"
+      ansible.builtin.assert:
+        that:
+          - "(_nftables_conf_raw.content | b64decode) is regex('# Whitelisted ports\\n\\n              # Deny Caddy admin')"
+        fail_msg: "nftables.conf diverged from v8.0.0 baseline when nftables_extra_input_rules is empty."
+        success_msg: "nftables.conf matches v8.0.0 baseline with empty nftables_extra_input_rules."

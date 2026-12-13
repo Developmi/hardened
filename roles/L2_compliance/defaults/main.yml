@@ -18,3 +18,11 @@ tailscale_acl_serve_enabled: false
 tailscale_serve_enabled: false
 tailscale_serve_target: "8080"
 tailscale_serve_port: "8443"
+
+# Extra nftables rules appended inside `chain input` after `allowed_ports`
+# and before the Caddy/Prometheus admin port drops (2019, 2020).
+# Example:
+# nftables_extra_input_rules:
+#   - "ip saddr 10.0.0.0/24 tcp dport { 6443, 10250 } accept"
+#   - "ip saddr 10.0.0.0/24 udp dport 51820 accept"
+nftables_extra_input_rules: []

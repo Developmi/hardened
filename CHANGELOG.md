@@ -10,6 +10,10 @@ status: active
 
 ## [Unreleased]
 
+### Added
+
+- **Engine-Specific Firewall Extension Point (`nftables_extra_input_rules`)**: Added `nftables_extra_input_rules: []` in `roles/L2_compliance/defaults/main.yml` and rendered it inside `chain input` in `nftables_rules.yml` after `allowed_ports` and before the `2019/2020` admin drops. Backward-compatible byte-for-byte with `v8.0.0` when empty (see `docs/architecture/adr/ADR-10.md`).
+
 ### Changed
 
 - Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, and README closing sections reordered.
