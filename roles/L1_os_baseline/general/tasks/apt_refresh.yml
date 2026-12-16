@@ -18,4 +18,6 @@
     lock_timeout: 600
     update_cache_retries: 10
     update_cache_retry_max_delay: 12
+  # Refreshing apt metadata does not alter system state; avoid false changed=1 on re-runs.
+  changed_when: false
   tags: [l1-os-baseline]
