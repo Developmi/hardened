@@ -20,6 +20,7 @@
     name: locales
     state: present
     update_cache: true
+  when: "'locales' not in ansible_facts.packages"
   tags: [common, l1-os-baseline]
 
 - name: "L1 | Set system locale to en_US.UTF-8"
