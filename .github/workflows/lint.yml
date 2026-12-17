@@ -81,7 +81,8 @@ jobs:
           uv run --locked python -c "
           import json, sys
           with open('secrets_report.json') as f:
-              results = json.load(f).get('results', {})
+              raw = f.read().strip()
+          results = json.loads(raw).get('results', {}) if raw else {}
           if results:
               for path, items in results.items():
                   print(f'Potential secret in {path} ({len(items)})')
