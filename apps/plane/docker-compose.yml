@@ -185,7 +185,7 @@ services:
     init: true
     security_opt:
       - no-new-privileges:true
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-migrator
     command: ./bin/docker-entrypoint-migrator.sh
     restart: "no"
@@ -213,7 +213,7 @@ services:
 
   api:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-api
     command: ./bin/docker-entrypoint-api.sh
     volumes:
@@ -242,7 +242,7 @@ services:
 
   worker:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-worker
     command: ./bin/docker-entrypoint-worker.sh
     volumes:
@@ -269,7 +269,7 @@ services:
 
   beat-worker:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-beat-worker
     command: ./bin/docker-entrypoint-beat.sh
     volumes:
@@ -315,7 +315,7 @@ services:
 
   space:
     <<: *common-hardening
-    image: ${PLANE_SPACE_IMAGE:-makeplane/plane-space:v1.5.1@sha256:981bb738cdd5771d7d0e93f1835064ab6439237b4a1f1f3cd56a80f066265ab}
+    image: ${PLANE_SPACE_IMAGE:-makeplane/plane-space:v1.5.1@sha256:981bb738cdd5771d7d0e93f1835064ab6439237b4a1f1f3cd56a80f066265ab3}
     container_name: plane-space
     depends_on:
       api:
