@@ -99,7 +99,7 @@ services:
           memory: 64m
 
   chatwoot-web:
-    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.2@sha256:913fd68c8bf58861814cb6a78fab5d701ce4a9772084cbd5c4d21bb94cf7c11d}
+    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.3@sha256:7c26463b42d999ece5449ebc6a8e66375a0eb1b007bd980a4ec468e9245388a0}
     restart: unless-stopped
     container_name: chatwoot
     init: true
@@ -142,7 +142,7 @@ services:
           memory: 256m
 
   chatwoot-worker:
-    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.2@sha256:913fd68c8bf58861814cb6a78fab5d701ce4a9772084cbd5c4d21bb94cf7c11d}
+    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.3@sha256:7c26463b42d999ece5449ebc6a8e66375a0eb1b007bd980a4ec468e9245388a0}
     restart: unless-stopped
     container_name: chatwoot-worker
     init: true
