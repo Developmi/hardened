@@ -5,8 +5,10 @@
 # Per design D.10: systemd sees success, Telegram IS the alert channel.
 set -uo pipefail
 
+set -a
 # shellcheck source=/dev/null
-set -a; source /etc/restic/env; set +a
+source /etc/restic/env
+set +a
 
 LOG_FILE="/var/log/restic/backup.log"
 

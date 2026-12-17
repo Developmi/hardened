@@ -4,7 +4,7 @@
 
 services:
   clickhouse:
-    image: ${CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.9.19.9-alpine}
+    image: ${CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.9.43-alpine@sha256:ce19193014dc384262adc76fe619575cb264bbeb695033261a238052c1a3f5a5}
     container_name: clickhouse
     restart: always
     init: true
@@ -37,7 +37,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 2g
+          pids: 256
         reservations:
           memory: 512m
 

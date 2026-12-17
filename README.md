@@ -6,16 +6,14 @@
 
 _A layered infrastructure stack built with Ansible, Docker and private mesh access._
 
-![Version 8.0.0](https://img.shields.io/badge/Version-8.0.0-0A84FF?style=for-the-badge&logo=semver&logoColor=white)
+![Version](https://img.shields.io/github/v/tag/Developmi/hardened?style=for-the-badge&logo=semver&logoColor=white&label=Version&color=0A84FF)
 ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Ansible Core 2.21.1](https://img.shields.io/badge/Ansible_Core-2.21.1-EE0000?style=for-the-badge&logo=ansible&logoColor=white)
 ![Docker Ready](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Mapped to NIST 800-53](https://img.shields.io/badge/Mapped_to-NIST_800--53-0B5CAD?style=for-the-badge)
 ![Status: production (validated scope below)](<https://img.shields.io/badge/Status-production_(validated_scope_below)-brightgreen?style=for-the-badge>)
-![License MIT](https://img.shields.io/badge/License-MIT_©-blue?style=for-the-badge)
-![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-blue?style=for-the-badge&logo=githubactions&logoColor=white)
-![Maintainer Miguel Lozano](https://img.shields.io/badge/Maintainer-Miguel_Lozano-black?style=for-the-badge)
-![Role Infrastructure & DevSecOps Consultant](https://img.shields.io/badge/Role-Infrastructure_%26_DevSecOps_Consultant-black?style=for-the-badge)
+![License](https://img.shields.io/github/license/Developmi/hardened?style=for-the-badge&color=blue)
+![CI](https://img.shields.io/github/actions/workflow/status/Developmi/hardened/lint.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)
 
 </div>
 
@@ -132,14 +130,13 @@ This project pattern has been applied to a real-world sovereign cloud-exit migra
 
 ### Measured outcomes (reported case)
 
-| Metric                 | Before (SaaS Sprawl) | After (Sovereign Self-Hosted)           | Impact                    |
-| ---------------------- | -------------------- | --------------------------------------- | ------------------------- |
-| Annual Software OpEx   | $X (baseline)        | $0.3X                                   | **-70%**                  |
-| Platform Uptime (Prod) | ~99.5%               | 99.8%                                   | Higher reliability        |
-| Data Sovereignty       | Third-party hosted   | Self-hosted on dedicated infrastructure | Direct control            |
-| Vendor Risk            | Critical             | Reduced                                 | Supply-chain risk reduced |
+| Metric              | Before (SaaS Sprawl)   | After (Sovereign Self-Hosted)           | Impact                    |
+| ------------------- | ---------------------- | --------------------------------------- | ------------------------- |
+| Software OpEx Model | Per-seat variable SaaS | Fixed-capacity VPS / Bare Metal         | Predictable OpEx baseline |
+| Data Sovereignty    | Third-party hosted     | Self-hosted on dedicated infrastructure | Direct control            |
+| Vendor Risk         | Critical               | Reduced                                 | Supply-chain risk reduced |
 
-> **Scope note:** This case study is a field implementation narrative and not a vendor benchmark report. Results depend on workload, architecture, and governance discipline. Figures come from the reported case; supporting records are not published in this repository.
+> **Scope note:** See [docs/finops/FINOPS-BASELINE.md](docs/finops/FINOPS-BASELINE.md) for the per-node VPS/bare-metal cost baseline. Quantitative case-study figures depend on workload and are omitted where supporting financial records are not published in this repository.
 
 ---
 
@@ -427,8 +424,9 @@ make test-layer LAYER=L4_networking
 
 ### 3. CI/CD & Security Audit Pipelines
 
-- **Pull Request Gates:** [GitHub Actions](.github/workflows/ci.yml) validates playbook syntax, role directories, `ansible-lint`, `yamllint`, `gitleaks` credential scans, and workflow security audits via `zizmor` on every commit.
-- **Security Audit Gates:** A dedicated [security-audit.yml](.github/workflows/security-audit.yml) workflow runs on PRs and release tags (`v*`), executing credential pattern scans, SOPS value leak checks, and dependency vulnerability scans (`uv run pip-audit --path .venv`).
+- **Lint & Secret Gates:** [lint.yml](.github/workflows/lint.yml) runs `make lint` (`actionlint`, `zizmor`, `shellcheck`, `yamllint`, `ansible-lint`, `check-encrypted`, `check-dockerignore`), `detect-secrets`, and `gitleaks`.
+- **Syntax & Role Gates:** [test.yml](.github/workflows/test.yml) validates Ansible playbook syntax and inventory format.
+- **Security Audit Gates:** [build.yml](.github/workflows/build.yml) runs `make test-security` (Trivy `scan-fs`, `scan-config`, `scan-base`, and `pip-audit`) with SARIF uploads on push/tags.
 
 ---
 

@@ -130,6 +130,7 @@ age/keys.txt
 inventory/group_vars/all/secrets.sops.yml.plaintext
 inventory/group_vars/all/managers/portainer.sops.yml.plaintext
 *.sops.yml.plaintext
+*.sops.*.plaintext
 
 # D10 public-zone hermeticity: identity files stay local / private clone only
 # (exact paths on purpose - *.sops.yml would also ignore the committed .example twins)
@@ -227,15 +228,16 @@ htmlcov/
 .ansible/
 
 # Local editor / tooling metadata
-.python-version
 .atl/
 .direnv/
 .cache/
 graphify-out/
 .codegraph/
 .engram/
+odd/
 openspec/
 audit/
+sarif/
 
 # Generic build artifacts
 dist/

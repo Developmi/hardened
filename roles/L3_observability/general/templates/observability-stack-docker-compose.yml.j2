@@ -16,6 +16,8 @@ services:
       - '--httpListenAddr=:8428'
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - {{ observability_stack_network_name }}
 
@@ -32,6 +34,8 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - {{ observability_stack_network_name }}
 
@@ -62,6 +66,8 @@ services:
     read_only: true
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - {{ observability_stack_network_name }}
 
@@ -88,6 +94,8 @@ services:
       - GF_UNIFIED_ALERTING_ENABLED=true
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - {{ observability_stack_network_name }}
 
@@ -104,6 +112,8 @@ services:
       - '--config.file=/etc/blackbox_exporter/config.yml'
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - {{ observability_stack_network_name }}
 

@@ -1,15 +1,59 @@
-# Dependabot version updates for GitHub Actions. Coexists with pre-commit.ci.
-# Enabling version-updates is a MANUAL repo-admin step (Settings > Code
-# security and analysis); dependabot opens PRs only after it is enabled.
+# .github/dependabot.yml - Developmi standard.
 version: 2
 updates:
+  # Evidence: .github/workflows/. No dependency-type support: one minor/patch group.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    groups:
-      actions:
-        patterns:
-          - "*"
+    open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    commit-message:
+      prefix: "chore(deps):"
+    groups:
+      actions:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Evidence: pyproject.toml + uv.lock.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps):"
+    groups:
+      uv-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Evidence: apps/*/docker-compose.yml. No groups: each image bump is its own PR.
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/apps/chatwoot"
+      - "/apps/clickhouse"
+      - "/apps/fastapi"
+      - "/apps/mariadb"
+      - "/apps/metabase"
+      - "/apps/n8n"
+      - "/apps/nocodb"
+      - "/apps/openlit"
+      - "/apps/openwebui"
+      - "/apps/plane"
+      - "/apps/portainer"
+      - "/apps/postgresql"
+      - "/apps/twenty-crm"
+      - "/apps/uptime-kuma"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps):"

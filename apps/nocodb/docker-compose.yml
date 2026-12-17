@@ -9,7 +9,7 @@ x-nocodb-env: &nocodb_env
 
 services:
   nocodb:
-    image: ${NOCDB_IMAGE:-nocodb/nocodb:2026.09.1}
+    image: ${NOCDB_IMAGE:-nocodb/nocodb:2026.11.0@sha256:f843d5aa8daa3bf6556a2e5ef210658af1b3c2103fba59010fb000cbdb770759}
     container_name: nocodb
     restart: unless-stopped
     init: true
@@ -40,12 +40,14 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   postgres:
-    image: ${NOCDB_DB_IMAGE:-postgres:17.11-alpine}
+    image: ${NOCDB_DB_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     container_name: nocodb-db
     restart: always
     init: true
@@ -80,7 +82,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 

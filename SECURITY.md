@@ -12,6 +12,7 @@ status: complete
 
 | Version | Supported              |
 | ------- | ---------------------- |
+| 8.x     | ✅ Yes                 |
 | 7.x     | ✅ Yes                 |
 | 6.x     | ✅ Yes                 |
 | 5.x     | ⚠️ Security fixes only |

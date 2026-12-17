@@ -1,0 +1,23 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://openvex.dev/docs/public/vex-6fbaf5cd582a599482049a29a59dcbc68564c3efa0dc81eb40e3a7a2464d2201",
+  "author": "Developmi Supply Chain Sentinel \u003cmiguel@developmi.com\u003e",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137199"
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/cross-spawn@7.0.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "CVE-2026-137199 affects Windows command-line argument escaping in cross-spawn; all Developmi Hardened targets run Linux (Debian 12 / Ubuntu 22.04) containers exclusively.",
+      "timestamp": "2026-12-02T03:54:25.492343221Z"
+    }
+  ],
+  "timestamp": "2026-12-02T03:54:25Z"
+}

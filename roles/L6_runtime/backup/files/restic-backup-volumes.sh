@@ -4,8 +4,10 @@
 # Skips gracefully if config is missing or empty.
 set -uo pipefail
 
+set -a
 # shellcheck source=/dev/null
-set -a; source /etc/restic/env; set +a
+source /etc/restic/env
+set +a
 
 # Ensure cache dir exists (belt-and-suspenders: env exports it, but mkdir guarantees)
 mkdir -p "${RESTIC_CACHE_DIR:-/var/cache/restic}"

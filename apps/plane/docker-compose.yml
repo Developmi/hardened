@@ -71,7 +71,7 @@ services:
   # --- INFRASTRUCTURE LAYER (Isolated on internal network) ---
   plane-db:
     <<: *common-hardening
-    image: ${PLANE_DB_IMAGE:-postgres:15.7-alpine}
+    image: ${PLANE_DB_IMAGE:-postgres:15.20-alpine@sha256:71280c83ff4f237f613c69f706729310e1ab65f70f6c06824bc53ba6b7480875}
     container_name: plane-db
     cap_drop:
       - ALL
@@ -96,13 +96,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   plane-redis:
     <<: *common-hardening
-    image: ${PLANE_REDIS_IMAGE:-valkey/valkey:7.2.11-alpine}
+    image: ${PLANE_REDIS_IMAGE:-valkey/valkey:7.2.16-alpine@sha256:3056ae42eccb4cf4ef5e5a403a68f6dbd8038774456086c152961bb79a467c6d}
     container_name: plane-redis
     cap_drop:
       - ALL
@@ -123,13 +125,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   plane-mq:
     <<: *common-hardening
-    image: ${PLANE_MQ_IMAGE:-rabbitmq:3.13.6-management-alpine}
+    image: ${PLANE_MQ_IMAGE:-rabbitmq:3.13.7-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281}
     container_name: plane-mq
     environment:
       <<: *mq-env
@@ -145,13 +149,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   plane-minio:
     <<: *common-hardening
-    image: ${PLANE_MINIO_IMAGE:-docker.io/pgsty/silo:RELEASE.2026-09-16T00-00-00Z}
+    image: ${PLANE_MINIO_IMAGE:-docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329}
     container_name: plane-minio
     command: server /export --console-address ":9090"
     environment:
@@ -168,7 +174,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
@@ -177,7 +185,7 @@ services:
     init: true
     security_opt:
       - no-new-privileges:true
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.4.2}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-migrator
     command: ./bin/docker-entrypoint-migrator.sh
     restart: "no"
@@ -197,13 +205,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 768m
+          pids: 256
         reservations:
           memory: 256m
 
   api:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.4.2}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-api
     command: ./bin/docker-entrypoint-api.sh
     volumes:
@@ -224,13 +234,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   worker:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.4.2}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-worker
     command: ./bin/docker-entrypoint-worker.sh
     volumes:
@@ -249,13 +261,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   beat-worker:
     <<: *common-hardening
-    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.4.2}
+    image: ${PLANE_BACKEND_IMAGE:-makeplane/plane-backend:v1.5.1@sha256:d7b76302e6e3f9b79cde7fc55deb2731cab7f9d1bb699df85ac5710ab2c75ae0}
     container_name: plane-beat-worker
     command: ./bin/docker-entrypoint-beat.sh
     volumes:
@@ -274,14 +288,16 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   # --- FRONTEND & REALTIME LAYER ---
   web:
     <<: *common-hardening
-    image: ${PLANE_FRONTEND_IMAGE:-makeplane/plane-frontend:v1.4.2}
+    image: ${PLANE_FRONTEND_IMAGE:-makeplane/plane-frontend:v1.5.1@sha256:dc47b71df2f6099b71e0493cac94e2e5bf3a9ceef9abbe808fc55cb40d078eae}
     container_name: plane-web
     depends_on:
       api:
@@ -291,13 +307,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 768m
+          pids: 256
         reservations:
           memory: 256m
 
   space:
     <<: *common-hardening
-    image: ${PLANE_SPACE_IMAGE:-makeplane/plane-space:v1.4.2}
+    image: ${PLANE_SPACE_IMAGE:-makeplane/plane-space:v1.5.1@sha256:981bb738cdd5771d7d0e93f1835064ab6439237b4a1f1f3cd56a80f066265ab3}
     container_name: plane-space
     depends_on:
       api:
@@ -309,13 +327,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   admin:
     <<: *common-hardening
-    image: ${PLANE_ADMIN_IMAGE:-makeplane/plane-admin:v1.4.2}
+    image: ${PLANE_ADMIN_IMAGE:-makeplane/plane-admin:v1.5.1@sha256:ffa3e414cdc1465f20fd445479d583015ce309e1f9fa2a293c86bb9144a6e004}
     container_name: plane-admin
     depends_on:
       api:
@@ -327,13 +347,15 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   live:
     <<: *common-hardening
-    image: ${PLANE_LIVE_IMAGE:-makeplane/plane-live:v1.4.2}
+    image: ${PLANE_LIVE_IMAGE:-makeplane/plane-live:v1.5.1@sha256:a48ff2cf146d5f3e247ee9260b81fe22c7afee18e286f7b0f0d5e584966a06aa}
     container_name: plane-live
     environment:
       <<: [*live-env, *redis-env]
@@ -347,14 +369,16 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 
   # --- UNIFIED INGRESS / PROXY LAYER ---
   plane-proxy:
     <<: *common-hardening
-    image: ${PLANE_PROXY_IMAGE:-makeplane/plane-proxy:v1.4.2}
+    image: ${PLANE_PROXY_IMAGE:-makeplane/plane-proxy:v1.5.1@sha256:277b5a0a99c3050c69d48c75cb197dc37159210701cdae7e771e5f7d80574789}
     container_name: plane-proxy
     environment:
       <<: *proxy-env
@@ -376,7 +400,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 512m
+          pids: 256
         reservations:
           memory: 128m
 

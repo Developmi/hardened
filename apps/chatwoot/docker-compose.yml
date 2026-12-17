@@ -21,7 +21,7 @@ x-chatwoot-env: &chatwoot_env
 
 services:
   chatwoot-db:
-    image: ${CHATWOOT_DB_IMAGE:-pgvector/pgvector:0.8.6-pg17}
+    image: ${CHATWOOT_DB_IMAGE:-pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd}
     restart: always
     container_name: chatwoot-db
     init: true
@@ -56,12 +56,14 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   chatwoot-valkey:
-    image: ${CHATWOOT_VALKEY_IMAGE:-valkey/valkey:9.1.1}
+    image: ${CHATWOOT_VALKEY_IMAGE:-valkey/valkey:9.1.4-alpine@sha256:b5ad35cc4be7a7a7188cbcc76dbd319dfa1b1d65b7bca00dbf67b1b6ca31aeff}
     restart: always
     container_name: chatwoot-valkey
     init: true
@@ -90,12 +92,14 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 256m
+          pids: 256
         reservations:
           memory: 64m
 
   chatwoot-web:
-    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.18.0}
+    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.2@sha256:913fd68c8bf58861814cb6a78fab5d701ce4a9772084cbd5c4d21bb94cf7c11d}
     restart: unless-stopped
     container_name: chatwoot
     init: true
@@ -131,12 +135,14 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   chatwoot-worker:
-    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.18.0}
+    image: ${CHATWOOT_IMAGE:-chatwoot/chatwoot:v4.20.2@sha256:913fd68c8bf58861814cb6a78fab5d701ce4a9772084cbd5c4d21bb94cf7c11d}
     restart: unless-stopped
     container_name: chatwoot-worker
     init: true
@@ -166,7 +172,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 

@@ -17,7 +17,7 @@ x-metabase-env: &metabase_env
 
 services:
   metabase-db:
-    image: ${METABASE_DB_IMAGE:-postgres:17.11-alpine}
+    image: ${METABASE_DB_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     restart: always
     container_name: metabase-db
     init: true
@@ -52,12 +52,14 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 1g
+          pids: 256
         reservations:
           memory: 256m
 
   metabase:
-    image: ${METABASE_IMAGE:-metabase/metabase:v0.64.1}
+    image: ${METABASE_IMAGE:-metabase/metabase:v0.65.8@sha256:6ae46d8f7719fd38098cdd79183ded16efe364a74b877dbccad4557396cb32a4}
     container_name: metabase
     hostname: metabase
     restart: unless-stopped
@@ -96,7 +98,9 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "1.0"
           memory: 2g
+          pids: 256
         reservations:
           memory: 512m
 
