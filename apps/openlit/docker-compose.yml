@@ -37,7 +37,7 @@ x-openlit-env: &openlit_env
 
 services:
   clickhouse:
-    image: ${OPENLIT_CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.9.43-alpine@sha256:ce19193014dc384262adc76fe619575cb264bbeb695033261a238052c1a3f5a5}
+    image: ${OPENLIT_CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.11.15.10-alpine@sha256:a46d49a26bb26c83b3f5e69c8bdf00e07120fc694572f9ff63ae9b0ac7a21268}
     container_name: clickhouse
     restart: always
     init: true
