@@ -302,7 +302,7 @@ check-encrypted: ## Fail when a tracked SOPS or Ansible Vault file is not encryp
 
 test-security: check-exceptions scan-fs scan-config ## Exceptions check + Trivy layers + Python dependency audit
 	@$(EVID_SH) \
-	if has $(EVIDENCE_DOCKERFILE) $(EVIDENCE_COMPOSE); then $(MAKE) --no-print-directory scan-base; fi; \
+	if has $(EVIDENCE_DOCKERFILE); then $(MAKE) --no-print-directory scan-base; fi; \
 	if has $(EVIDENCE_DOCKERFILE); then $(MAKE) --no-print-directory scan-image; fi
 	@$(PKG) run --locked --group dev pip-audit
 
