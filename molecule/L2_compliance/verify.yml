@@ -126,7 +126,8 @@
              | select('search', 'dport')
              | select('search', 'accept')
              | reject('search', 'saddr|iifname')
-             | map('regex_replace', '^.*dport\s+\{?\s*([0-9, ]+?)\s*\}?\s+accept.*$', '\1')
+             | map('regex_findall', 'dport\s+\{?([0-9, ]+)')
+             | flatten
              | map('split', ',')
              | flatten
              | map('trim')
