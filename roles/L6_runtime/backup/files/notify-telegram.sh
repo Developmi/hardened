@@ -30,8 +30,10 @@ else
 fi
 
 # Send via Telegram Bot API - failure MUST NOT exit non-zero (spec R.6)
-curl -s --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+# -f turns HTTP errors into a non-zero curl exit; the failure is logged (never the token).
+curl -sf --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
     -d "chat_id=${TELEGRAM_CHAT_ID}" \
     -d "text=${SUMMARY}" \
     -d "parse_mode=HTML" \
-    > /dev/null 2>&1 || true
+    > /dev/null 2>&1 \
+    || echo "[notify] WARNING: Telegram delivery failed (curl exit $?)" >&2

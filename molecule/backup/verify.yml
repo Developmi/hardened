@@ -2053,3 +2053,59 @@
           - migration_runbook.stat.exists
         fail_msg: "docs/operations/BACKUP_MIGRATION_RUNBOOK.md is missing (6.6/6.7)"
         success_msg: "Migration + rollback runbook present (6.6/6.7)"
+
+    # ---------------------------------------------------------------------------
+    # BACKUP-ALL-001: the daily wrapper must SURFACE a failed backup. It used to
+    # exit 0 unconditionally, so systemd reported success while restic was
+    # failing and nothing else flagged it. The wrapper is run from its shipped
+    # source with stubbed volumes/notify scripts and a stub env file.
+    # ---------------------------------------------------------------------------
+    - name: "BACKUP-ALL-001: Prepare the wrapper under test with stubbed collaborators"
+      ansible.builtin.shell: |
+        set -eu
+        install -d /etc/restic /var/log/restic
+        : > /etc/restic/env
+        install -m 0755 "{{ playbook_dir }}/../../roles/L6_runtime/backup/files/restic-backup-all.sh" /usr/local/bin/restic-backup-all.sh
+        printf '#!/bin/sh\nexit 1\n' > /usr/local/bin/restic-backup-volumes.sh
+        printf '#!/bin/sh\necho "$@" > %s/notify.args\nexit 0\n' "{{ shim_dir }}" > /usr/local/bin/notify-telegram.sh
+        chmod 0755 /usr/local/bin/restic-backup-volumes.sh /usr/local/bin/notify-telegram.sh
+      changed_when: true
+
+    - name: "WHEN: The wrapper runs while the volumes backup fails (BACKUP-ALL-001)"
+      ansible.builtin.command:
+        cmd: /usr/local/bin/restic-backup-all.sh
+      register: backup_all_failed
+      changed_when: false
+      failed_when: false
+
+    - name: "GIVEN: Read the notification the wrapper sent"
+      ansible.builtin.command:
+        cmd: "cat {{ shim_dir }}/notify.args"
+      register: backup_all_notify
+      changed_when: false
+      failed_when: false
+
+    - name: "THEN: A failed backup exits non-zero AND still notifies (BACKUP-ALL-001)"
+      ansible.builtin.assert:
+        that:
+          - backup_all_failed.rc != 0
+          - "'FAILED' in backup_all_notify.stdout"
+        fail_msg: >-
+          Wrapper swallowed a failed backup: rc={{ backup_all_failed.rc }}
+          notify={{ backup_all_notify.stdout | default('') }}
+        success_msg: "Failed backup surfaces a non-zero exit and still notifies"
+
+    - name: "WHEN: The wrapper runs while the volumes backup succeeds (BACKUP-ALL-001)"
+      ansible.builtin.shell: |
+        printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/restic-backup-volumes.sh
+        /usr/local/bin/restic-backup-all.sh
+      register: backup_all_ok
+      changed_when: false
+      failed_when: false
+
+    - name: "THEN: A successful backup still exits 0 (BACKUP-ALL-001)"
+      ansible.builtin.assert:
+        that:
+          - backup_all_ok.rc == 0
+        fail_msg: "Healthy backup run exited rc={{ backup_all_ok.rc }}"
+        success_msg: "Healthy backup run exits 0"
