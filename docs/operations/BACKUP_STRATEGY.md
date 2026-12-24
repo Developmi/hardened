@@ -374,7 +374,9 @@ ansible-playbook -i inventory/hosts.ini playbooks/l6/backup-engine.yml
 
 ### Telegram Notifications
 
-The L5 backup role sends a Telegram notification on **failure only**. If backups are working, expect silence. If a notification arrives, check the backup logs immediately.
+The daily wrapper (`restic-backup-all.sh`) sends a Telegram summary after every run and then **exits non-zero when the backup failed**, so `systemctl --failed` and the journal also show it. Telegram delivery errors are written to stderr (`curl -f`) instead of being swallowed.
+
+A second, Telegram-independent signal exists: on success the wrapper touches `/var/lib/restic/last-success`, and `restic-backup-stale.timer` (hourly, first run 26 h after boot) runs `restic-backup-stale-check.sh`. If the stamp is missing or older than 26 h (`RESTIC_MAX_AGE_HOURS`), the unit fails and a best-effort `STALE` notification is sent.
 
 ---
 
