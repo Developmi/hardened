@@ -1,0 +1,48 @@
+---
+# Firewall behaviour with a real Docker daemon: containers keep outbound and
+# container-to-container traffic, but cannot reach host services (SSH) through
+# the Docker address range. Run before and after a reboot by scripts/vm-test.sh.
+- name: VM Docker firewall checks
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "GIVEN: Docker engine is installed and running"
+      ansible.builtin.apt:
+        name: [docker.io, netcat-openbsd]
+        state: present
+        update_cache: true
+        lock_timeout: 300
+      when: not (after_reboot | default(false) | bool)
+
+    - name: "GIVEN: Docker is started"
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: "GIVEN: A web container on the default bridge"
+      ansible.builtin.shell: |
+        docker rm -f fw-web >/dev/null 2>&1
+        docker run -d --name fw-web alpine:3.21 httpd -f -p 80 -h /tmp
+        docker inspect -f '{{ '{{' }}.NetworkSettings.IPAddress{{ '}}' }}' fw-web
+      register: web_ip
+      changed_when: true
+
+    - name: "THEN: A container reaches the internet through the host"
+      ansible.builtin.command: docker run --rm alpine:3.21 wget -q -T 15 -O /dev/null http://deb.debian.org
+      changed_when: false
+
+    - name: "THEN: A container reaches another container (forward chain)"
+      ansible.builtin.command: "docker run --rm alpine:3.21 wget -q -T 10 -O /dev/null http://{{ web_ip.stdout | trim }}/"
+      changed_when: false
+
+    - name: "THEN: A container cannot reach host SSH through the Docker range"
+      ansible.builtin.command: docker run --rm alpine:3.21 nc -z -w 3 172.17.0.1 22
+      register: ssh_from_container
+      failed_when: ssh_from_container.rc == 0
+      changed_when: false
+
+    - name: "CLEANUP: Remove the web container"
+      ansible.builtin.command: docker rm -f fw-web
+      changed_when: true

@@ -1,0 +1,29 @@
+---
+# Live checks that a container cannot prove: run before and after a reboot.
+- name: VM verify
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: "GIVEN: Read live state"
+      ansible.builtin.shell: |
+        echo "auditd=$(systemctl is-active auditd)"
+        echo "nft_policy=$(nft list ruleset | grep -c 'policy drop')"
+        echo "sysctl_kptr=$(sysctl -n kernel.kptr_restrict)"
+        echo "sysctl_aslr=$(sysctl -n kernel.randomize_va_space)"
+        echo "sshd=$(systemctl is-active ssh 2>/dev/null || systemctl is-active sshd)"
+        echo "auditctl=$(auditctl -s >/dev/null 2>&1 && echo ok || echo fail)"
+      register: live
+      changed_when: false
+
+    - name: "THEN: auditd, nftables, sysctl and sshd are live"
+      ansible.builtin.assert:
+        that:
+          - "'auditd=active' in live.stdout"
+          - "'auditctl=ok' in live.stdout"
+          - "'nft_policy=0' not in live.stdout"
+          - "'sysctl_kptr=2' in live.stdout"
+          - "'sysctl_aslr=2' in live.stdout"
+          - "'sshd=active' in live.stdout"
+        fail_msg: "{{ live.stdout }} (after_reboot={{ after_reboot | default(false) }})"
+        success_msg: "{{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} live state ok (after_reboot={{ after_reboot | default(false) }})"
