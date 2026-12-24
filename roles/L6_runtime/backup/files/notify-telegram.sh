@@ -21,6 +21,9 @@ SUMMARY="📦 ${HOSTNAME} Backup Summary
 if [ "$VOL_STATUS" = "OK" ]; then
     SUMMARY="${SUMMARY}✅ volumes: OK (${VOL_COUNT} snapshots)
 "
+elif [ "$VOL_STATUS" = "STALE" ]; then
+    SUMMARY="${SUMMARY}⏰ no successful backup in the last ${VOL_COUNT}h
+"
 elif [ "$VOL_STATUS" = "SKIPPED" ]; then
     SUMMARY="${SUMMARY}⏭️ volumes: SKIPPED (no config)
 "

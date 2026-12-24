@@ -25,6 +25,7 @@ mkdir -p "$(dirname "$LOG_FILE")"
     echo "--- Docker Volumes ---"
     if timeout 15m /usr/local/bin/restic-backup-volumes.sh; then
         RESULTS[volumes]="OK"
+        mkdir -p /var/lib/restic && touch /var/lib/restic/last-success
         SNAPSHOT_COUNTS[volumes]=$(restic snapshots --tag volumes --compact 2>/dev/null | grep -c '^[a-f0-9]\{8\}' || echo "0")
     else
         RESULTS[volumes]="FAILED"

@@ -2109,3 +2109,107 @@
           - backup_all_ok.rc == 0
         fail_msg: "Healthy backup run exited rc={{ backup_all_ok.rc }}"
         success_msg: "Healthy backup run exits 0"
+
+    # ---------------------------------------------------------------------------
+    # BACKUP-STALE-001: independent of Telegram delivery, the host must notice
+    # when no backup has succeeded for more than 26 h. The wrapper stamps
+    # /var/lib/restic/last-success on success only; a stale-check script (run by
+    # a timer, fails the unit) compares the stamp age against the limit.
+    # ---------------------------------------------------------------------------
+    - name: "BACKUP-STALE-001: Prepare stale-check under test and reset the stamp"
+      ansible.builtin.shell: |
+        set -eu
+        install -m 0755 "{{ playbook_dir }}/../../roles/L6_runtime/backup/files/restic-backup-stale-check.sh" /usr/local/bin/restic-backup-stale-check.sh
+        rm -f /var/lib/restic/last-success "{{ shim_dir }}/notify.args"
+        printf '#!/bin/sh\nexit 1\n' > /usr/local/bin/restic-backup-volumes.sh
+      changed_when: true
+
+    - name: "WHEN: A failed backup run happens (BACKUP-STALE-001)"
+      ansible.builtin.command:
+        cmd: /usr/local/bin/restic-backup-all.sh
+      changed_when: false
+      failed_when: false
+
+    - name: "GIVEN: Check whether a failed run left a success stamp"
+      ansible.builtin.stat:
+        path: /var/lib/restic/last-success
+      register: stamp_after_failure
+
+    - name: "WHEN: A successful backup run happens (BACKUP-STALE-001)"
+      ansible.builtin.shell: |
+        printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/restic-backup-volumes.sh
+        /usr/local/bin/restic-backup-all.sh
+      changed_when: false
+      failed_when: false
+
+    - name: "GIVEN: Check whether a successful run stamped"
+      ansible.builtin.stat:
+        path: /var/lib/restic/last-success
+      register: stamp_after_success
+
+    - name: "THEN: Only a successful run writes the success stamp (BACKUP-STALE-001)"
+      ansible.builtin.assert:
+        that:
+          - not stamp_after_failure.stat.exists
+          - stamp_after_success.stat.exists
+        fail_msg: >-
+          stamp after failure exists={{ stamp_after_failure.stat.exists }},
+          after success exists={{ stamp_after_success.stat.exists }}
+
+    - name: "WHEN: The stale check runs with a fresh stamp (BACKUP-STALE-001)"
+      ansible.builtin.command:
+        cmd: /usr/local/bin/restic-backup-stale-check.sh
+      register: stale_fresh
+      changed_when: false
+      failed_when: false
+
+    - name: "WHEN: The stale check runs with a 27 h old stamp (BACKUP-STALE-001)"
+      ansible.builtin.shell: |
+        touch -d '27 hours ago' /var/lib/restic/last-success
+        /usr/local/bin/restic-backup-stale-check.sh
+      register: stale_old
+      changed_when: false
+      failed_when: false
+
+    - name: "WHEN: The stale check runs with no stamp at all (BACKUP-STALE-001)"
+      ansible.builtin.shell: |
+        rm -f /var/lib/restic/last-success
+        /usr/local/bin/restic-backup-stale-check.sh
+      register: stale_missing
+      changed_when: false
+      failed_when: false
+
+    - name: "GIVEN: Read the alert the stale check sent"
+      ansible.builtin.command:
+        cmd: "cat {{ shim_dir }}/notify.args"
+      register: stale_notify
+      changed_when: false
+      failed_when: false
+
+    - name: "THEN: Stale or missing stamp fails the check and alerts; fresh passes (BACKUP-STALE-001)"
+      ansible.builtin.assert:
+        that:
+          - stale_fresh.rc == 0
+          - stale_old.rc != 0
+          - stale_missing.rc != 0
+          - "'STALE' in stale_notify.stdout"
+        fail_msg: >-
+          fresh={{ stale_fresh.rc }} old={{ stale_old.rc }}
+          missing={{ stale_missing.rc }} notify={{ stale_notify.stdout }}
+        success_msg: "Staleness is detected independently of Telegram delivery"
+
+    - name: "BACKUP-STALE-001: The stale-check units ship with the role"
+      ansible.builtin.stat:
+        path: "{{ role_templates_dir }}/{{ item }}"
+      loop:
+        - restic-backup-stale.service.j2
+        - restic-backup-stale.timer.j2
+      register: stale_units
+      delegate_to: localhost
+      become: false
+
+    - name: "THEN: Both stale-check units exist (BACKUP-STALE-001)"
+      ansible.builtin.assert:
+        that:
+          - stale_units.results | map(attribute='stat.exists') | min
+        fail_msg: "restic-backup-stale service/timer templates are missing"
