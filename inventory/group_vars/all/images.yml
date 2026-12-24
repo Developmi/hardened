@@ -10,21 +10,21 @@
 # -----------------------------------------------------------------------------
 # Custom image namespace
 image_namespace: "{{ vault_image_namespace }}"  # AC-3: value from secrets.sops.yml only
-# Caddy image (SSOT: caddy-waf repo releases; v3.6.4)
-caddy_image: "ghcr.io/developmi/caddy-waf:v3.6.4"
+# Caddy image (SSOT: caddy-waf repo releases; v3.9.1)
+caddy_image: "ghcr.io/developmi/caddy-waf:v3.9.1"
 
 # SHA256 digest (OCI index, multi-arch amd64+arm64) for supply chain verification.
 # Enforced as a verification gate by the L4 role (docker_image_info digest match,
 # tasks/caddy.yml 'Verify Caddy image digest if specified').
-caddy_image_digest: "sha256:7233e89ea232e0b6a89013f2f48c92f0d1342ba8629c62c1f455dfeac0e947ce"
+caddy_image_digest: "sha256:b2af2587337d44af59ef06c49fca36011c3a8cc98251e8ad41966ee1ce2ef53e"
 
-# Caddy WAF UI sidecar image (SSOT: caddy-waf-ui repo releases; v1.4.2)
-caddy_ui_image: "ghcr.io/developmi/caddy-waf-ui:v1.4.2"
+# Caddy WAF UI sidecar image (SSOT: caddy-waf-ui repo releases; v1.4.9)
+caddy_ui_image: "ghcr.io/developmi/caddy-waf-ui:v1.4.9"
 
 # SHA256 digest (OCI index, multi-arch amd64+arm64) for supply chain verification.
 # Enforced as a verification gate by the L4 role (docker_image_info digest match,
 # tasks/caddy.yml 'Verify UI image digest if specified').
-caddy_ui_image_digest: "sha256:eee50db52617328f42cf1eb2d304f320b163e7fca2e6fecb4e6678adaf63ec8c"
+caddy_ui_image_digest: "sha256:d22a6e73e5cbca0ee13e3e3f30f6dbe1862875bff06e656f25babbffa861dac3"
 
 # -----------------------------------------------------------------------------
 # GITHUB CONTAINER REGISTRY
@@ -82,15 +82,15 @@ ansible_python_interpreter: /usr/bin/python3 # Python interpreter for Ansible
 victoriametrics_image: "victoriametrics/victoria-metrics:v1.148.0"
 # Docs: https://github.com/grafana/loki/releases/tag/v3.6.13
 loki_image: "grafana/loki:3.6.13"
-# Docs: https://github.com/grafana/alloy/releases/tag/v1.18.1
+# Docs: https://github.com/grafana/alloy/releases/tag/v1.23.0
 # Alloy is the supported successor of promtail (EOL 2026-03-02); ships Caddy
 # log files (access/runtime/audit) to Loki over the stable push API.
-alloy_image: "grafana/alloy:v1.18.1"
-# Docs: https://github.com/grafana/grafana/releases/tag/v13.1.1
-grafana_image: "grafana/grafana:13.1.1"
-# Docs: https://github.com/prometheus/node_exporter/releases/tag/v1.12.1
-node_exporter_image: "prom/node-exporter:v1.12.1"
+alloy_image: "grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74"
+# Docs: https://github.com/grafana/grafana/releases/tag/v13.4.1
+grafana_image: "grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7"
+# Docs: https://github.com/prometheus/node_exporter/releases/tag/v1.13.1
+node_exporter_image: "prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe"
 # Docs: https://github.com/google/cadvisor/releases/tag/v0.60.5
 cadvisor_image: "ghcr.io/google/cadvisor:v0.60.5"
-# Docs: https://github.com/prometheus/blackbox_exporter/releases/tag/v0.27.0
-blackbox_exporter_image: "prom/blackbox-exporter:v0.27.0"
+# Docs: https://github.com/prometheus/blackbox_exporter/releases/tag/v0.30.0
+blackbox_exporter_image: "prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e"

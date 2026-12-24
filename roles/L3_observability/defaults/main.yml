@@ -7,7 +7,7 @@
 # =============================================================================
 
 # ─── Stack images (fallbacks; images.yml is the canonical source) ─────────────
-blackbox_exporter_image: "prom/blackbox-exporter:v0.27.0"
+blackbox_exporter_image: "prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e"
 
 # ─── Network & Host (safe defaults; production overrides from SOPS) ───────────
 observability_network_name: "observability_net"
