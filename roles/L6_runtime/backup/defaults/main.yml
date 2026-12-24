@@ -57,7 +57,7 @@ restic_repo_url: "{{ backup_repo_base_url }}/stack-restic/{{ ansible_hostname }}
 restic_local_repo_path: "/var/backups/restic/{{ inventory_hostname }}"
 
 # ── backup/ (app-data backup) defaults ──
-restic_image: "restic/restic:0.19.1"
+restic_image: "restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a"
 backup_tar_image: "alpine:3.21.3"
 
 # ── Unified engine (D11/ENGINE-001) ──

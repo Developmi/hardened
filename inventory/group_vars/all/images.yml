@@ -78,10 +78,10 @@ ansible_python_interpreter: /usr/bin/python3 # Python interpreter for Ansible
 # -----------------------------------------------------------------------------
 # OBSERVABILITY
 # -----------------------------------------------------------------------------
-# Docs: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/tag/v1.148.0
-victoriametrics_image: "victoriametrics/victoria-metrics:v1.148.0"
-# Docs: https://github.com/grafana/loki/releases/tag/v3.6.13
-loki_image: "grafana/loki:3.6.13"
+# Docs: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/tag/v1.159.0
+victoriametrics_image: "victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14"
+# Docs: https://github.com/grafana/loki/releases/tag/v3.7.11
+loki_image: "grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
 # Docs: https://github.com/grafana/alloy/releases/tag/v1.23.0
 # Alloy is the supported successor of promtail (EOL 2026-03-02); ships Caddy
 # log files (access/runtime/audit) to Loki over the stable push API.
