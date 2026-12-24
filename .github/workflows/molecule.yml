@@ -1,0 +1,82 @@
+name: Molecule
+
+# Runs only the scenarios whose roles changed, to keep runner minutes low.
+# Heavy path: a change to the shared pins or the scenario plumbing runs all.
+
+on:
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: molecule-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Select scenarios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scenarios: ${{ steps.select.outputs.scenarios }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Map changed paths to scenarios
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all='["backup","L1_os_baseline","L2_compliance","L4_networking"]'
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "scenarios=$all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+          pick=()
+          add() { printf '%s\n' "$changed" | grep -qE "$2" && pick+=("$1"); return 0; }
+          if printf '%s\n' "$changed" | grep -qE '^(molecule/_shared/|pyproject.toml|uv.lock|requirements.yml|\.github/workflows/molecule.yml)'; then
+            echo "scenarios=$all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          add backup '^(roles/L6_runtime/backup/|molecule/backup/|inventory/group_vars/all/images.yml)'
+          add L1_os_baseline '^(roles/L1_os_baseline/|molecule/L1_os_baseline/)'
+          add L2_compliance '^(roles/L2_compliance/|molecule/L2_compliance/)'
+          add L4_networking '^(roles/L4_networking/|molecule/L4_networking/|inventory/group_vars/all/images.yml)'
+          printf 'scenarios=%s\n' "$(printf '%s\n' "${pick[@]:-}" | grep -v '^$' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  molecule:
+    name: Molecule ${{ matrix.scenario }}
+    needs: detect
+    if: needs.detect.outputs.scenarios != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.detect.outputs.scenarios) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Run scenario
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: make test LAYER="$SCENARIO"
