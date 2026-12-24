@@ -1,0 +1,9 @@
+services:
+  web:
+    image: ${WEB_IMAGE:-example/web:1.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    ports:
+      - "0.0.0.0:8080:8080"
+    deploy:
+      resources:
+        limits:
+          memory: 256m

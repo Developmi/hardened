@@ -174,7 +174,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -576,7 +576,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: help setup sync lint precommit test show-inventory \
+.PHONY: check-apps help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -592,3 +592,9 @@ test-layer:
 	deploy-backup-stack deploy-backup-engine backup-now provision-host \
 	verify-lockdown verify-tailscale verify-crowdsec verify-auditd verify-observability \
 	verify-timers test-layer
+
+check-apps: ## Self-test the app compose rules, then enforce them on apps/ (127.0.0.1 ports, digest pins, memory limits)
+	@fail=0; for f in tests/app-compose/good.yml; do scripts/check-app-compose.sh "$$f" >/dev/null || { echo "self-test: $$f should pass"; fail=1; }; done; \
+	for f in tests/app-compose/bad-*.yml; do scripts/check-app-compose.sh "$$f" >/dev/null 2>&1 && { echo "self-test: $$f should fail"; fail=1; }; done; \
+	[ $$fail -eq 0 ] || exit 1; \
+	scripts/check-app-compose.sh apps/*/docker-compose.yml
