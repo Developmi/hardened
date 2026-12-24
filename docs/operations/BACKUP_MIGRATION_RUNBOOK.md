@@ -261,5 +261,5 @@ credentials, or the local repository.
 | -------------------------------------------------- | -------------------------------------------------------------- |
 | [BACKUP_STRATEGY.md](BACKUP_STRATEGY.md)           | Backup tier/retention/verification SSOT and restore procedures |
 | [INCIDENT_RESPONSE_DR.md](INCIDENT_RESPONSE_DR.md) | Disaster recovery and secrets recovery                         |
-| [VERSION_PINS.md](VERSION_PINS.md)                 | Restic 0.19.1 pin                                              |
+| [VERSION_PINS.md](VERSION_PINS.md)                 | Restic 0.20.0 pin                                              |
 | [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) | Layer reference model                                          |
