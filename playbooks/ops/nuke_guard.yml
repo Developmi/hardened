@@ -1,0 +1,37 @@
+---
+# ==============================================================================
+# Nuke guard - runs before anything destructive (imported by nuke.yml)
+# ==============================================================================
+# Lives in the playbook, not only in the Makefile, so calling the playbook
+# directly gets the same protection.
+#   - An explicit --limit is mandatory ("all" and "*" do not count).
+#   - brain-1 and muscle-1 are never valid targets, whatever the inventory
+#     groups say (the [production] group is optional in example inventories).
+# ==============================================================================
+
+- name: Nuke guard
+  hosts: all
+  gather_facts: false
+  tags: [nuke, always]
+  vars:
+    nuke_protected_hosts:
+      - brain-1
+      - muscle-1
+  tasks:
+    - name: Require an explicit limit (never act on every host)
+      ansible.builtin.assert:
+        that:
+          - ansible_limit is defined
+          - ansible_limit | length > 0
+          - ansible_limit not in ['all', '*']
+        fail_msg: "Nuke needs an explicit target: pass TARGET=<host> (a limit of 'all' is refused)."
+        quiet: true
+      run_once: true
+
+    - name: Refuse protected hosts and members of the production group
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname not in nuke_protected_hosts
+          - "'production' not in groups or inventory_hostname not in groups['production']"
+        fail_msg: "Nuke refuses to act on {{ inventory_hostname }} (protected host)."
+        quiet: true

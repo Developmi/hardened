@@ -1,0 +1,8 @@
+---
+- name: Converge
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Nothing to converge (guard-only scenario)
+      ansible.builtin.debug:
+        msg: "nuke_guard runs its checks in verify.yml"
