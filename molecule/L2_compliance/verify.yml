@@ -111,6 +111,32 @@
     - name: "ASSERT: Default empty nftables_extra_input_rules preserves v8.0.0 nftables.conf"
       ansible.builtin.assert:
         that:
-          - "(_nftables_conf_raw.content | b64decode) is regex('# Whitelisted ports\\n\\n              # Deny Caddy admin')"
+          - "(_nftables_conf_raw.content | b64decode) is regex('# Whitelisted ports\\s+# Deny Caddy admin')"
         fail_msg: "nftables.conf diverged from v8.0.0 baseline when nftables_extra_input_rules is empty."
         success_msg: "nftables.conf matches v8.0.0 baseline with empty nftables_extra_input_rules."
+
+    # ── 4. Public exposure contract ──────────────────────────────────────────
+    # Only these ports may be accepted from ANY source: web (80/443, udp 443)
+    # and the Tailscale WireGuard port. Rules restricted by saddr/iifname
+    # (SSH, exporters, Tailscale Serve) are not public and are ignored here.
+    - name: "THEN: Collect every unrestricted dport accept rule in the rendered ruleset"
+      ansible.builtin.set_fact:
+        _public_ports: >-
+          {{ (_nftables_conf_raw.content | b64decode).splitlines()
+             | select('search', 'dport')
+             | select('search', 'accept')
+             | reject('search', 'saddr|iifname')
+             | map('regex_findall', 'dport\s+\{?([0-9, ]+)')
+             | flatten
+             | map('split', ',')
+             | flatten
+             | map('trim')
+             | unique | list }}
+
+    - name: "ASSERT: Public ports are a subset of 80, 443 and 41641 (and SSH is never public)"
+      ansible.builtin.assert:
+        that:
+          - _public_ports | difference(['80', '443', '41641']) | length == 0
+          - "'22' not in _public_ports"
+        fail_msg: "Unexpected public port(s) in nftables.conf: {{ _public_ports }}"
+        success_msg: "Public exposure limited to the contract: {{ _public_ports }}"

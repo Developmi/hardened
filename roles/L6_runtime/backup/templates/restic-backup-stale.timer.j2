@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly check for stale restic backups - {{ ansible_hostname }}
+
+[Timer]
+OnBootSec=26h
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

@@ -12,6 +12,9 @@ status: active
 
 ### Added
 
+- **Stale backup alarm**: `restic-backup-stale.timer` fails when no backup succeeded in 26 h, independent of Telegram delivery.
+- **Molecule in CI** (`.github/workflows/molecule.yml`): runs only the scenarios whose roles changed, with timeouts and superseded-run cancellation.
+- **`make check-apps`**: enforces localhost-bound ports, digest pins and memory limits on `apps/*/docker-compose.yml` (part of `make lint`).
 - **Engine-Specific Firewall Extension Point (`nftables_extra_input_rules`)**: Added `nftables_extra_input_rules: []` in `roles/L2_compliance/defaults/main.yml` and rendered it inside `chain input` in `nftables_rules.yml` after `allowed_ports` and before the `2019/2020` admin drops. Backward-compatible byte-for-byte with `v8.0.0` when empty (see `docs/architecture/adr/ADR-10.md`).
 
 ### Changed
@@ -21,11 +24,14 @@ status: active
 
 ### Security
 
+- Images: bumped and pinned by digest caddy-waf v3.9.1, caddy-waf-ui v1.4.9, VictoriaMetrics v1.159.0, Loki 3.7.11, Grafana 13.4.1, Alloy v1.23.0, node-exporter v1.13.1, blackbox-exporter v0.30.0, restic 0.20.0 and Portainer 2.39.9 (LTS).
 - Dependencies: upgraded `wcmatch` (`10.1` -> `11.2`) to resolve `CVE-2026-132276` and pinned `[dependency-groups]` in `pyproject.toml`.
 - Containers: isolated `apps/portainer/docker-compose.yml` behind `tecnativa/docker-socket-proxy:v0.6.0`, added `cap_drop: [ALL]` to `observability-stack-docker-compose.yml.j2`, added `cpus`/`pids` resource limits across `apps/*/docker-compose.yml`, and aligned `.dockerignore` to depth-matching secret exclusions.
 
 ### Fixed
 
+- Backup wrapper no longer exits 0 when a backup fails, and `notify-telegram.sh` reports delivery errors instead of swallowing them.
+- L2 Molecule scenario: replaced a whitespace-fragile nftables assertion that failed on `main`, and pinned the public port contract (80, 443, 41641 only).
 - L1 baseline is now idempotent on re-runs (apt cache refresh no longer reports changed); found by [platform-labs Lab 1](https://github.com/Developmi/platform-labs/tree/main/labs/01-k3s-hardened).
 
 ## [8.0.0] - 2026-11-05

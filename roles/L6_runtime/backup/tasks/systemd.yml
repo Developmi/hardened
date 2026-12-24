@@ -17,6 +17,7 @@
   loop:
     - restic-backup-all.service.j2
     - restic-check.service.j2
+    - restic-backup-stale.service.j2
     - restic-prune.service.j2
   no_log: true
   notify: reload systemd
@@ -32,6 +33,7 @@
   loop:
     - restic-backup-all.timer.j2
     - restic-check.timer.j2
+    - restic-backup-stale.timer.j2
     - restic-prune.timer.j2
   no_log: true
   notify: reload systemd
@@ -44,6 +46,14 @@
 - name: "Enable and start backup-all timer"
   ansible.builtin.systemd_service:
     name: restic-backup-all.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+  tags: [l6-runtime, stack_backup, restic]
+
+- name: "Enable and start stale-backup timer (BACKUP-STALE-001)"
+  ansible.builtin.systemd_service:
+    name: restic-backup-stale.timer
     state: started
     enabled: true
     daemon_reload: true

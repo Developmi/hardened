@@ -28,6 +28,7 @@
     - restic-backup-volumes.sh
     - restic-backup-all.sh
     - notify-telegram.sh
+    - restic-backup-stale-check.sh
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Deploy backup paths configuration"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Fail when no restic backup succeeded recently ({{ ansible_hostname }})
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/restic/env
+ExecStart=/usr/local/bin/restic-backup-stale-check.sh
+ProtectHome=true
+ProtectSystem=full
+PrivateTmp=true

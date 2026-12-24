@@ -8,8 +8,8 @@
 # inventory/group_vars/all/main.yml (not a portainer_* variable).
 
 # Portainer images - server and Edge agent MUST stay at the same version.
-portainer_server_image: "portainer/portainer-ee:2.39.5"
-portainer_edge_agent_image: "portainer/agent:2.39.5"
+portainer_server_image: "portainer/portainer-ee:2.39.9@sha256:885f32073575e36562279e1e19b62c86a652dad3abbe54d01db6e054947b57dc"
+portainer_edge_agent_image: "portainer/agent:2.39.9@sha256:0b4d8ea49226bd61a21497c1162ea15bad15591e9c1e774ef89d26614a736914"
 
 # Edge agents poll the server (pull-based, zero open ports). Insecure TLS poll
 # is required because the server uses a self-signed certificate.
