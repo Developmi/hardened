@@ -12,6 +12,11 @@ status: active
 
 ### Added
 
+- **Debian 13 (trixie) support** on amd64: L1 baseline, L2 compliance and the Docker Engine pin, proven by Molecule platforms and by a QEMU VM run (live controls and SSH after reboot). See `docs/operations/COMPATIBILITY_MATRIX.md`.
+- **`scripts/vm-test.sh`**: single-VM QEMU harness (2 GB, 2 CPUs, user-mode network) that checks live auditd, nftables, sysctl, Docker firewall behaviour and a reboot.
+- **Nuke guard** (`playbooks/ops/nuke_guard.yml`): `make nuke` needs `TARGET`, refuses `all`, and never acts on `brain-1`, `muscle-1` or the `production` group.
+- **`docker_to_host_tcp_ports`** (default `[]`): TCP ports containers may reach on the host.
+- **CI scenario coverage check**: the Molecule detect job fails when a `molecule/*` scenario is neither mapped nor exempt; `nuke_guard` added.
 - **Stale backup alarm**: `restic-backup-stale.timer` fails when no backup succeeded in 26 h, independent of Telegram delivery.
 - **Molecule in CI** (`.github/workflows/molecule.yml`): runs only the scenarios whose roles changed, with timeouts and superseded-run cancellation.
 - **`make check-apps`**: enforces localhost-bound ports, digest pins and memory limits on `apps/*/docker-compose.yml` (part of `make lint`).
@@ -19,6 +24,8 @@ status: active
 
 ### Changed
 
+- **Firewall**: containers in `172.16.0.0/12` no longer reach every host service (ICMP plus `docker_to_host_tcp_ports` only), and the nftables `forward` chain is default-drop, allowing established traffic and Docker or Tailscale interfaces.
+- **restic**: the host binary moved from 0.19.1 to 0.20.0 to match the container image, and the backup role asserts both share one version.
 - Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, README badges aligned to dynamic open-source endpoints, and `SECURITY.md` updated for `8.x`.
 - Toolchain & CI/CD: added deterministic `tools/` installer (`tools/install.sh`, `tools/versions.mk`), Trivy/exception/dockerignore Make targets, `uv` + `docker-compose` Dependabot coverage, and consolidated GitHub Actions into `lint.yml`, `test.yml`, and `build.yml`.
 

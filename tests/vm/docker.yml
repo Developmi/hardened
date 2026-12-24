@@ -21,12 +21,12 @@
         state: started
         enabled: true
 
-    - name: "GIVEN: A web container on the default bridge"
+    - name: "GIVEN: A web container on a user-defined bridge (br-* interface)"
       ansible.builtin.shell: |
         docker rm -f fw-web >/dev/null 2>&1
-        docker run -d --name fw-web alpine:3.21 httpd -f -p 80 -h /tmp
-        docker inspect -f '{{ '{{' }}.NetworkSettings.IPAddress{{ '}}' }}' fw-web
-      register: web_ip
+        docker network rm fwnet >/dev/null 2>&1
+        docker network create fwnet >/dev/null
+        docker run -d --name fw-web --network fwnet alpine:3.21 nc -lk -p 80 -e /bin/true
       changed_when: true
 
     - name: "THEN: A container reaches the internet through the host"
@@ -34,8 +34,26 @@
       changed_when: false
 
     - name: "THEN: A container reaches another container (forward chain)"
-      ansible.builtin.command: "docker run --rm alpine:3.21 wget -q -T 10 -O /dev/null http://{{ web_ip.stdout | trim }}/"
-      changed_when: false
+      block:
+        - name: "Fetch from the web container by name"
+          ansible.builtin.command: docker run --rm --network fwnet alpine:3.21 nc -z -w 5 fw-web 80
+          changed_when: false
+      rescue:
+        - name: "Diagnose: forward chain, bridge sysctl and web logs"
+          ansible.builtin.shell: |
+            nft list chain inet filter forward
+            sysctl net.bridge.bridge-nf-call-iptables 2>&1
+            docker logs fw-web 2>&1 | tail -5
+            docker run --rm --network fwnet alpine:3.21 sh -c 'nslookup fw-web; nc -z -w 3 fw-web 80; echo rc=$?' 2>&1 | tail -8
+          register: diag
+          changed_when: false
+          failed_when: false
+        - name: "Diagnose: print"
+          ansible.builtin.debug:
+            var: diag.stdout_lines
+        - name: "Fail the check"
+          ansible.builtin.fail:
+            msg: "container-to-container traffic is blocked"
 
     - name: "THEN: A container cannot reach host SSH through the Docker range"
       ansible.builtin.command: docker run --rm alpine:3.21 nc -z -w 3 172.17.0.1 22
@@ -44,5 +62,5 @@
       changed_when: false
 
     - name: "CLEANUP: Remove the web container"
-      ansible.builtin.command: docker rm -f fw-web
+      ansible.builtin.shell: docker rm -f fw-web; docker network rm fwnet
       changed_when: true

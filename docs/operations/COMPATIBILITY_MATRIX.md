@@ -28,6 +28,7 @@ The matrix below reflects field-validated execution. Each platform has been depl
 | Ubuntu 22.04      | jammy    | arm64 | ✅ Supported | brain & muscle | Oracle Ampere |
 | Debian 12         | bookworm | amd64 | ✅ Supported | brain & muscle | Hetzner       |
 | Debian 12         | bookworm | arm64 | ✅ Supported | brain & muscle | Oracle Ampere |
+| Debian 13         | trixie   | amd64 | ✅ Supported | muscle         | Hetzner       |
 
 **Status Legend:**
 
@@ -39,13 +40,24 @@ The matrix below reflects field-validated execution. Each platform has been depl
 | OS               | Init / Package | Default Firewall       | Standard Support Ends | Extended / ESM Ends |
 | :--------------- | :------------- | :--------------------- | :-------------------- | :------------------ |
 | **Debian 12**    | systemd / apt  | Not default on minimal | 2026-06-10            | 2028-06-30 (LTS)    |
+| **Debian 13**    | systemd / apt  | Not default on minimal | 2028-08               | 2030-06 (LTS)       |
 | **Ubuntu 22.04** | systemd / apt  | UFW                    | April 2027            | March 2032 (ESM)    |
 
 _(Note: Both distributions use AppArmor as the default security module.)_
 
 ### Unsupported / Not Actively Tested
 
-- Any operating system other than Debian 12 and Ubuntu 22.04 is not supported and not tested.
+- Any operating system other than Debian 12, Debian 13 and Ubuntu 22.04 is not supported and not tested.
+- Debian 13 on arm64 is not tested.
+
+### How an OS becomes supported
+
+Containers cannot prove live auditd, sysctl, nftables or a reboot, so a new OS needs both:
+
+1. Molecule scenarios `L1_os_baseline` and `L2_compliance` pass with a platform for it (`make test LAYER=<scenario>`).
+2. `scripts/vm-test.sh <os>` passes in a throwaway QEMU VM built from the official cloud image (checksum verified, kept outside the repository). It applies L1 and L2, checks the live controls and Docker firewall behaviour, reboots, and checks again. It runs one VM at a time (2 GB RAM, 2 CPUs, user-mode network, temporary key).
+
+L2 only admits SSH over Tailscale unless `bootstrap_mode=true`; the script passes it with the QEMU gateway as controller.
 
 ---
 
