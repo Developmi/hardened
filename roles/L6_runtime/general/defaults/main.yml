@@ -6,3 +6,11 @@
 # Log rotation
 docker_log_max_size: "10m"
 docker_log_max_file: "3"
+
+# Address pool for user-defined bridge networks (/24 each). It must stay inside
+# 172.16.0.0/12: the L2 nftables rules that let containers reach the host match
+# that range only (checked by `make check-docker-pool`). Avoids docker0
+# (172.17.0.0/16), Hetzner's 172.31.1.1 gateway and Tailscale's 100.64.0.0/10.
+# Existing networks keep their subnet; only networks created afterwards use it.
+docker_address_pool_base: "172.26.0.0/16"
+docker_address_pool_size: 24

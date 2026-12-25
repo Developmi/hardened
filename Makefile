@@ -174,7 +174,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -577,7 +577,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-apps help setup sync lint precommit test show-inventory \
+.PHONY: check-apps check-docker-pool help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -599,3 +599,9 @@ check-apps: ## Self-test the app compose rules, then enforce them on apps/ (127.
 	for f in tests/app-compose/bad-*.yml; do scripts/check-app-compose.sh "$$f" >/dev/null 2>&1 && { echo "self-test: $$f should fail"; fail=1; }; done; \
 	[ $$fail -eq 0 ] || exit 1; \
 	scripts/check-app-compose.sh apps/*/docker-compose.yml
+
+check-docker-pool: ## Self-test the Docker address pool rule, then enforce it on the L6 role defaults (private 172.16.0.0/12 only)
+	@fail=0; scripts/check-docker-pool.sh tests/docker-pool/good.yml >/dev/null || { echo "self-test: good.yml should pass"; fail=1; }; \
+	for f in tests/docker-pool/bad-*.yml; do scripts/check-docker-pool.sh "$$f" >/dev/null 2>&1 && { echo "self-test: $$f should fail"; fail=1; }; done; \
+	[ $$fail -eq 0 ] || exit 1; \
+	scripts/check-docker-pool.sh roles/L6_runtime/general/defaults/main.yml
