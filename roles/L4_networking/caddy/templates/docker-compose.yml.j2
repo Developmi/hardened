@@ -42,7 +42,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: "1G"
+          memory: "{{ caddy_memory_limit }}"
         reservations:
           memory: "512M"
     # CADDYFILE_SHA256 is a content fingerprint of the host Caddyfile. Bind

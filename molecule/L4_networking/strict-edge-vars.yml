@@ -12,6 +12,7 @@ access_log:
 external_networks:
   - app_edge
 audit_log_retention_days: 90
+memory_limit: 2G
 services:
   - name: strict-edge
     domain: strict.example.net
@@ -23,7 +24,7 @@ services:
     waf_mode: detection_only
     waf_extra_directives:
       - SecRequestBodyAccess On
-      - SecRequestBodyLimit 10485760
+      - SecRequestBodyLimit 29360128
       - SecRequestBodyNoFilesLimit 1048576
     rate_limit:
       zone: strict
@@ -33,7 +34,7 @@ services:
     encode:
       - zstd
       - gzip
-    max_body_size: 10MB
+    max_body_size: 27MiB
     proxy_headers:
       standard: true
       real_ip: "{client_ip}"

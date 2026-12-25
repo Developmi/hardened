@@ -735,7 +735,7 @@
           - "'key {client_ip}' in strict_site"
           - "'events 120' in strict_site"
           - "'encode zstd gzip' in strict_site"
-          - "'max_size 10MB' in strict_site"
+          - "'max_size 27MiB' in strict_site"
           - "'client_auth {' in strict_site"
           - "'protocols tls1.2 tls1.3' in strict_site"
           - "'import waf\n' not in strict_site"
@@ -765,7 +765,7 @@
         that:
           - "'(waf_strict_example_net) {' in edge_strict"
           - "'SecRuleEngine DetectionOnly' in (edge_strict | regex_search('(?s)\\(waf_strict_example_net\\) \\{.*?\\n\\}'))"
-          - "'SecRequestBodyLimit 10485760' in edge_strict"
+          - "'SecRequestBodyLimit 29360128' in edge_strict"
           - "'SecRequestBodyNoFilesLimit 1048576' in edge_strict"
           - "'SecRequestBodyAccess On' in edge_strict"
 
@@ -790,6 +790,12 @@
         that:
           - "'- app_edge' in edge_compose.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
           - "'app_edge:\n    external: true' in edge_compose"
+
+    - name: "THEN: Edge memory limit follows the host override and defaults to 1G"
+      ansible.builtin.assert:
+        that:
+          - "'memory: \"2G\"' in edge_compose"
+          - "'memory: \"1G\"' not in edge_compose"
 
     - name: "THEN: Coraza audit log rotates for 90 days without moving the file"
       ansible.builtin.assert:

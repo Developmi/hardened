@@ -58,10 +58,10 @@ ingress_services:
     # Optional per-site options (every one keeps today's output when left out):
     # ui_managed: false                  # false = WAF declared here, not by caddy-waf-ui
     # waf_extra_directives:              # appended to this site's own WAF snippet
-    #   - SecRequestBodyLimit 10485760
+    #   - SecRequestBodyLimit 29360128
     # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}
     # encode: [zstd, gzip]
-    # max_body_size: 10MB                # Caddy reads MB as 10,000,000 bytes (10MiB = 10,485,760)
+    # max_body_size: 27MiB               # MiB, not MB: Caddy reads MB as 10^6 bytes
     # referrer_policy_if_missing: true   # renders ?Referrer-Policy (the app's own header wins)
     # extra_headers: {X-Permitted-Cross-Domain-Policies: "none"}
     # remove_headers: [X-Powered-By, X-AspNet-Version]

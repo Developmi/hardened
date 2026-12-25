@@ -47,3 +47,7 @@ caddy_external_networks: []
 # Days of Coraza audit log to keep. Caddy cannot rotate that file, so 0 leaves
 # it alone and a positive value installs a logrotate rule (copytruncate).
 caddy_audit_log_retention_days: 0
+
+# Memory limit of the edge container. Coraza buffers request bodies in RAM, so
+# raise it per host when SecRequestBodyLimit allows large uploads.
+caddy_memory_limit: 1G

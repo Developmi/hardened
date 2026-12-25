@@ -102,6 +102,7 @@
         caddy_access_log_roll_keep_for: "{{ strict_edge.access_log.roll_keep_for }}"
         caddy_external_networks: "{{ strict_edge.external_networks }}"
         caddy_audit_log_retention_days: "{{ strict_edge.audit_log_retention_days }}"
+        caddy_memory_limit: "{{ strict_edge.memory_limit }}"
 
     - name: Post | Render Caddyfile.j2 with the strict edge fixture
       ansible.builtin.template:
