@@ -185,3 +185,55 @@
           - "'ExecStop=-/usr/sbin/nft delete table inet filter' in (_nft_dropin.content | b64decode)"
         fail_msg: "nftables.service still flushes the whole ruleset on stop."
         success_msg: "nftables.service stop is scoped to table inet filter."
+
+    # ── Principal controls: the files the role writes carry the hardening ────
+    - name: "THEN: Read the SSH, sysctl, audit and fail2ban configuration"
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      register: _controls
+      loop:
+        - /etc/ssh/sshd_config
+        - /etc/sysctl.d/99-security.conf
+        - /etc/audit/rules.d/nist-hardening.rules
+        - /etc/fail2ban/jail.local
+
+    - name: "ASSERT: SSH refuses passwords, root login and X11 forwarding"
+      ansible.builtin.assert:
+        that:
+          - _sshd is search('(?m)^PasswordAuthentication no$')
+          - _sshd is search('(?m)^PermitRootLogin no$')
+          - _sshd is search('(?m)^PermitEmptyPasswords no$')
+          - _sshd is search('(?m)^X11Forwarding no$')
+        fail_msg: "sshd_config lacks a principal hardening directive."
+      vars:
+        _sshd: "{{ (_controls.results[0].content | b64decode) }}"
+
+    - name: "ASSERT: Kernel sysctl hardening is persisted"
+      ansible.builtin.assert:
+        that:
+          - _sysctl is search('(?m)^kernel.randomize_va_space = 2$')
+          - _sysctl is search('(?m)^net.ipv4.tcp_syncookies = 1$')
+          - _sysctl is search('(?m)^net.ipv4.conf.all.accept_redirects = 0$')
+          - _sysctl is search('(?m)^net.ipv4.conf.all.send_redirects = 0$')
+        fail_msg: "99-security.conf lacks a principal kernel hardening value."
+      vars:
+        _sysctl: "{{ (_controls.results[1].content | b64decode) }}"
+
+    - name: "ASSERT: auditd watches identity, sudoers, SSH and firewall changes"
+      ansible.builtin.assert:
+        that:
+          - _audit is search('-w /etc/passwd -p wa')
+          - _audit is search('-w /etc/sudoers -p wa')
+          - _audit is search('-w /etc/ssh/sshd_config -p wa')
+          - _audit is search('-w /etc/nftables.conf -p wa')
+        fail_msg: "auditd rules miss a principal watch."
+      vars:
+        _audit: "{{ (_controls.results[2].content | b64decode) }}"
+
+    - name: "ASSERT: fail2ban guards sshd"
+      ansible.builtin.assert:
+        that:
+          - _jail is search('(?ms)^\[sshd\]\s+enabled = true')
+        fail_msg: "fail2ban sshd jail is not enabled."
+      vars:
+        _jail: "{{ (_controls.results[3].content | b64decode) }}"
