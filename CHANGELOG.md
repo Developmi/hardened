@@ -10,6 +10,22 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.5] - 2026-12-25
+
+### Changed
+
+- Tailscale is pinned to 1.106.6, the newest release published in the apt repository for Debian 12, Debian 13 and Ubuntu 22.04, 24.04 and 26.04 on amd64 and arm64. Hosts that already have Tailscale are upgraded in place and `tailscaled` restarts.
+- Docker Engine is pinned to 29.10.2 on every supported distro (it was 29.5.3). A host running a newer engine would otherwise be downgraded by the role. The engine restarts on hosts that move to the new version.
+
+### Fixed
+
+- The volumes backup could exit 0, and show a green unit, without anything reaching the repository: a missing or empty `backup-paths.conf`, a list with no existing path, or a fatal `tar` error (exit 2 or more) while `restic` accepted the truncated stream. All three now fail the run. A failing `restic forget` is logged as a warning instead of being swallowed, and a timeout of the 15 minute limit is logged as such.
+- `make lint` now self-tests the backup script (`make check-backup-wrapper`).
+
+### Removed
+
+- The unused `tailscale_gpg_key_url_debian` and `tailscale_gpg_key_url_ubuntu` variables. The role builds the repository and key URL from the distro and release.
+
 ## [9.0.4] - 2026-12-25
 
 ### Added

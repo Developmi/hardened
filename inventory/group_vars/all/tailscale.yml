@@ -12,9 +12,7 @@
 
 # --- Toolchain & System Packages ---
 # Docs: https://tailscale.com/changelog
-tailscale_version: "1.102.2"
-tailscale_gpg_key_url_debian: "https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg"
-tailscale_gpg_key_url_ubuntu: "https://pkgs.tailscale.com/stable/ubuntu/jammy.noarmor.gpg"
+tailscale_version: "1.106.6"
 tailscale_keyring_path: "/usr/share/keyrings/tailscale-archive-keyring.gpg"
 tailscale_repo_list_path: "/etc/apt/sources.list.d/tailscale.list"
 

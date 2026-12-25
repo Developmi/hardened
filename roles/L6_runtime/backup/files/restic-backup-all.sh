@@ -28,6 +28,7 @@ mkdir -p "$(dirname "$LOG_FILE")"
         mkdir -p /var/lib/restic && touch /var/lib/restic/last-success
         SNAPSHOT_COUNTS[volumes]=$(restic snapshots --tag volumes --compact 2>/dev/null | grep -c '^[a-f0-9]\{8\}' || echo "0")
     else
+        [ "$?" -eq 124 ] && echo "Volumes backup TIMED OUT after 15m"
         RESULTS[volumes]="FAILED"
         SNAPSHOT_COUNTS[volumes]="0"
     fi

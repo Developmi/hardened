@@ -384,3 +384,40 @@
         state: absent
       when: tailscale_stub is changed
       check_mode: false
+
+- name: Verify the package pins
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: "GIVEN: Load the tracked Tailscale settings"
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/all/tailscale.yml"
+        name: ts
+
+    # A pinned version is held with dpkg, so it must be a concrete release that
+    # exists in the apt repository of every supported distro (bookworm, trixie
+    # and jammy, amd64 and arm64). The repository path is built from the distro
+    # by the role, so no per-distro key URL variables may linger here.
+    - name: "GIVEN: Load the Docker pin map"
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/all/images.yml"
+        name: img
+
+    # One Docker release on every supported distro: a lower pin than what a
+    # host already runs would make the role downgrade it (allow_downgrade).
+    - name: "THEN: Docker is pinned to the same release on every supported distro"
+      ansible.builtin.assert:
+        that:
+          - img.docker_version_map.Debian.bookworm.startswith('5:29.10.2-')
+          - img.docker_version_map.Debian.trixie.startswith('5:29.10.2-')
+          - img.docker_version_map.Ubuntu.jammy.startswith('5:29.10.2-')
+          - img.docker_version_map.Ubuntu.noble.startswith('5:29.10.2-')
+          - img.docker_version_map.Ubuntu.resolute.startswith('5:29.10.2-')
+
+    - name: "THEN: The pin is a concrete version and no dead key URL variables remain"
+      ansible.builtin.assert:
+        that:
+          - ts.tailscale_version == '1.106.6'
+          - "'tailscale_gpg_key_url_debian' not in ts"
+          - "'tailscale_gpg_key_url_ubuntu' not in ts"

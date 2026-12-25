@@ -56,13 +56,13 @@ app_base_dir: "/srv/app" # Base path for container apps
 # Docker Engine package versions must stay explicit for reproducibility.
 docker_version_map:
   Debian:
-    bookworm: "5:29.5.3-1~debian.12~bookworm"
-    trixie: "5:29.5.3-1~debian.13~trixie"
+    bookworm: "5:29.10.2-1~debian.12~bookworm"
+    trixie: "5:29.10.2-1~debian.13~trixie"
     bullseye: "5:29.3.0-1~debian.11~bullseye"
   Ubuntu:
-    jammy: "5:29.5.3-1~ubuntu.22.04~jammy"
-    noble: "5:29.5.3-1~ubuntu.24.04~noble"
-    resolute: "5:29.5.3-1~ubuntu.26.04~resolute"
+    jammy: "5:29.10.2-1~ubuntu.22.04~jammy"
+    noble: "5:29.10.2-1~ubuntu.24.04~noble"
+    resolute: "5:29.10.2-1~ubuntu.26.04~resolute"
 
 # -----------------------------------------------------------------------------
 # CONTAINER USER IDs
