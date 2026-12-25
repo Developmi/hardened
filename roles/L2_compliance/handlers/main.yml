@@ -57,3 +57,7 @@
   ansible.builtin.systemd:
     name: crowdsec
     state: restarted
+
+- name: Reload systemd for nftables
+  ansible.builtin.systemd:
+    daemon_reload: true

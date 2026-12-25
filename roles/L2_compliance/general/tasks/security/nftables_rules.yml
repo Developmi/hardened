@@ -124,6 +124,9 @@
               # Metrics exporters (Tailscale only)
               iifname tailscale0 tcp dport 9100 accept  # Node Exporter
               iifname tailscale0 tcp dport 18080 accept  # cAdvisor
+              # The observability stack scrapes these through the host-published ports,
+              # its own host included, so containers keep reaching exactly these two.
+              ip saddr 172.16.0.0/12 tcp dport { 9100, {{ observability_cadvisor_port | default(18080) }} } accept
               {% endif %}
 
               {% if tailscale_serve_enabled | default(false) %}
@@ -178,6 +181,30 @@
   ansible.builtin.command: nft -f /etc/nftables.conf
   changed_when: false
   tags: [firewall, l2-hardening]
+
+# The stock unit runs `nft flush ruleset` on stop, so `systemctl restart nftables`
+# also destroys Docker's tables and breaks published ports until Docker restarts.
+- name: "SC-7 | Create the nftables unit drop-in directory"
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags: [firewall, l2-compliance, nist, sc-7]
+
+- name: "SC-7 | Scope nftables stop to the managed table (keep Docker rules)"
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/keep-docker-rules.conf
+    content: |
+      [Service]
+      ExecStop=
+      ExecStop=-/usr/sbin/nft delete table inet filter
+    mode: "0644"
+    owner: root
+    group: root
+  notify: Reload systemd for nftables
+  tags: [firewall, l2-compliance, nist, sc-7]
 
 - name: "SC-7 | Enable and start nftables"
   ansible.builtin.systemd:

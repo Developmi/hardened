@@ -158,3 +158,30 @@
           - "'iifname' in _nft_forward and 'docker0' in _nft_forward"
         fail_msg: "Docker range is still trusted wholesale, or forward is not default-drop."
         success_msg: "Docker range is limited and forward is default-drop."
+
+    # The observability stack scrapes node-exporter and cAdvisor through the
+    # host-published ports, including its own host, so containers must keep
+    # reaching exactly those two ports when exporters are enabled.
+    - name: "ASSERT: Containers may reach the exporter ports, and only those"
+      ansible.builtin.assert:
+        that:
+          - "'ip saddr 172.16.0.0/12 tcp dport { 9100, 18080 } accept' in _nft_text"
+        fail_msg: "Containers cannot reach the exporter ports the observability stack scrapes."
+        success_msg: "Docker range reaches only the exporter ports (9100, 18080)."
+
+    # Restarting nftables must not wipe Docker's own tables: the stock unit
+    # runs `nft flush ruleset` on stop, which kills published ports until
+    # Docker restarts. Proven live by tests/vm/published_ports.yml.
+    - name: "THEN: Read the nftables unit drop-in"
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/nftables.service.d/keep-docker-rules.conf
+      register: _nft_dropin
+      failed_when: false
+
+    - name: "ASSERT: nftables stop only removes the managed table"
+      ansible.builtin.assert:
+        that:
+          - _nft_dropin.content is defined
+          - "'ExecStop=-/usr/sbin/nft delete table inet filter' in (_nft_dropin.content | b64decode)"
+        fail_msg: "nftables.service still flushes the whole ruleset on stop."
+        success_msg: "nftables.service stop is scoped to table inet filter."
