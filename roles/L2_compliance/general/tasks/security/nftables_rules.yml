@@ -86,7 +86,7 @@
               ip saddr 100.64.0.0/10 tcp dport 22 accept
               # Steady-state: SSH via Tailscale interface (defense-in-depth) - always rendered
               iifname "tailscale0" tcp dport 22 accept
-              {% if bootstrap_mode | default(false) %}
+              {% if (bootstrap_mode | default(false)) and not (l2_lockdown_render | default(false)) %}
               # Bootstrap: allow SSH from controller IP on all interfaces
               ip saddr {{ controller_ip | default('127.0.0.1') }} tcp dport 22 accept
               {% endif %}

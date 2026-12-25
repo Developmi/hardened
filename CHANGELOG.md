@@ -10,6 +10,12 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.1] - 2026-12-25
+
+### Fixed
+
+- **Lockdown left the first-deploy SSH rule open in the firewall.** With `bootstrap_mode=true` the lockdown re-rendered `ip saddr <controller_ip> tcp dport 22 accept` and tried to delete it with a regex anchored at line start, but the rendered line is indented, so it never matched and a rerun without `bootstrap_mode` did not change the file. The lockdown now renders the ruleset without the exception and fails (before creating the lockdown marker) if the rule is still on disk or in the live input chain. SSH stayed denied by `AllowUsers`, so only the firewall layer was affected. Run `playbooks/l2/lockdown.yml` again on hosts locked down with 9.0.0.
+
 ## [9.0.0] - 2026-12-25
 
 Breaking: `make nuke` now requires `TARGET`, the nftables `forward` chain is default-drop and the Docker range no longer reaches every host service. Review `docs/operations/OPERATIONS_RUNBOOK.md` before upgrading.
