@@ -26,6 +26,8 @@ The matrix below reflects field-validated execution. Each platform has been depl
 | :---------------- | :------- | :---- | :----------- | :------------- | :------------ |
 | Ubuntu 22.04      | jammy    | amd64 | ✅ Supported | brain & muscle | Hetzner       |
 | Ubuntu 22.04      | jammy    | arm64 | ✅ Supported | brain & muscle | Oracle Ampere |
+| Ubuntu 24.04      | noble    | amd64 | ✅ Supported | lab VM         | QEMU          |
+| Ubuntu 26.04      | resolute | amd64 | ✅ Supported | lab VM         | QEMU          |
 | Debian 12         | bookworm | amd64 | ✅ Supported | brain & muscle | Hetzner       |
 | Debian 12         | bookworm | arm64 | ✅ Supported | brain & muscle | Oracle Ampere |
 | Debian 13         | trixie   | amd64 | ✅ Supported | muscle         | Hetzner       |
@@ -42,13 +44,16 @@ The matrix below reflects field-validated execution. Each platform has been depl
 | **Debian 12**    | systemd / apt  | Not default on minimal | 2026-06-10            | 2028-06-30 (LTS)    |
 | **Debian 13**    | systemd / apt  | Not default on minimal | 2028-08               | 2030-06 (LTS)       |
 | **Ubuntu 22.04** | systemd / apt  | UFW                    | April 2027            | March 2032 (ESM)    |
+| **Ubuntu 24.04** | systemd / apt  | UFW                    | April 2029            | April 2034 (ESM)    |
+| **Ubuntu 26.04** | systemd / apt  | UFW                    | April 2031            | April 2036 (ESM)    |
 
 _(Note: Both distributions use AppArmor as the default security module.)_
 
 ### Unsupported / Not Actively Tested
 
-- Any operating system other than Debian 12, Debian 13 and Ubuntu 22.04 is not supported and not tested.
-- Debian 13 on arm64 is not tested.
+- Any operating system other than Debian 12, Debian 13 and Ubuntu 22.04, 24.04 and 26.04 is not supported and not tested.
+- Debian 13, Ubuntu 24.04 and Ubuntu 26.04 on arm64 are not tested.
+- Ubuntu 24.04 and 26.04 were validated in a lab VM only (no production host has run them yet).
 
 ### How an OS becomes supported
 

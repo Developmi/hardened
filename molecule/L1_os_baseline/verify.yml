@@ -38,6 +38,17 @@
       run_once: true
       become: false
 
+    - name: "THEN: Every supported Ubuntu release has a Docker Engine pin"
+      ansible.builtin.assert:
+        that:
+          - docker_version_map['Ubuntu']['jammy'] is defined
+          - docker_version_map['Ubuntu']['noble'] is defined
+          - docker_version_map['Ubuntu']['resolute'] is defined
+          - "'~ubuntu.26.04~resolute' in docker_version_map['Ubuntu']['resolute']"
+        fail_msg: "docker_version_map lacks a pin for a supported Ubuntu release (L6 would abort)."
+        success_msg: "Docker Engine pins exist for jammy, noble and resolute."
+      run_once: true
+
     - name: "THEN: Every supported Debian release has a Docker Engine pin"
       ansible.builtin.assert:
         that:

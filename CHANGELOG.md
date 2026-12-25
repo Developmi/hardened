@@ -12,6 +12,7 @@ status: active
 
 ### Added
 
+- **Ubuntu 24.04 (noble) and 26.04 (resolute) support** on amd64: the L1 gate accepts 22.04, 24.04 and 26.04 (anything else fails loudly), with Docker Engine pins and a noble Molecule platform, validated in QEMU VMs including a reboot. Releases after 22.04 keep universe in a deb822 `ubuntu.sources` file, so the universe check no longer adds a conflicting second source.
 - **Debian 13 (trixie) support** on amd64: L1 baseline, L2 compliance and the Docker Engine pin, proven by Molecule platforms and by a QEMU VM run (live controls and SSH after reboot). See `docs/operations/COMPATIBILITY_MATRIX.md`.
 - **`scripts/vm-test.sh`**: single-VM QEMU harness (2 GB, 2 CPUs, user-mode network) that checks live auditd, nftables, sysctl, Docker firewall behaviour and a reboot.
 - **Nuke guard** (`playbooks/ops/nuke_guard.yml`): `make nuke` needs `TARGET`, refuses `all`, and never acts on `brain-1`, `muscle-1` or the `production` group.

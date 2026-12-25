@@ -33,3 +33,7 @@ pinned_packages: []
 # via host_vars/group_vars. Role-level defaults are loaded for the whole role,
 # so both general/ and ubuntu_22.04/ see it.
 l1_universe_uris: "{{ 'http://ports.ubuntu.com/ubuntu-ports' if ansible_facts['architecture'] in ['aarch64', 'arm64', 'armhf', 'armv7l'] else 'http://archive.ubuntu.com/ubuntu' }}"
+
+# Ubuntu LTS releases that share the ubuntu_22.04 task set. Anything else fails
+# loudly instead of being half-configured.
+l1_supported_ubuntu_versions: ["22.04", "24.04", "26.04"]
