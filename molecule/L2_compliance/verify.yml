@@ -297,3 +297,55 @@
         that:
           - _lockdown_traces.stdout_lines == ['0', '0']
         fail_msg: "Lockdown left the first-deploy SSH rule for the controller (file, live): {{ _lockdown_traces.stdout_lines }}"
+
+    # ── Real muscle-3 state: old rule with the public IP on disk and live,
+    # marker already present, lockdown rerun WITHOUT bootstrap_mode and with a
+    # controller_ip that is a different (Tailscale) address.
+    - name: "GIVEN: A host locked down by 9.0.0 (old rule present) and a rerun over Tailscale"
+      ansible.builtin.set_fact:
+        bootstrap_mode: true
+        controller_ip: 203.0.113.7
+
+    - name: "WHEN: The bootstrap ruleset is back in place"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+
+    - name: "THEN: The IP-independent check refuses the host while the exception exists"
+      block:
+        - name: "Check"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/assert_no_bootstrap_ssh_rule.yml"
+        - name: "ASSERT: The check must have failed"
+          ansible.builtin.fail:
+            msg: "assert_no_bootstrap_ssh_rule.yml accepted a ruleset that still opens SSH to a public address."
+      rescue:
+        - name: "ASSERT: It failed for the right reason"
+          ansible.builtin.assert:
+            that:
+              - "'first-deploy SSH rule' in (ansible_failed_result.msg | default(''))"
+
+    - name: "WHEN: The lockdown reruns without bootstrap_mode and with another controller_ip"
+      ansible.builtin.set_fact:
+        bootstrap_mode: false
+        controller_ip: 100.101.102.103
+
+    - name: "WHEN: The lockdown ruleset is rendered"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+      vars:
+        l2_lockdown_render: true
+
+    - name: "THEN: The old public-IP rule is gone from disk and live, and the check passes"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -cF '203.0.113.7' /etc/nftables.conf || true
+        nft list chain inet filter input | grep -cF '203.0.113.7' || true
+      args:
+        executable: /bin/bash
+      register: _real_state_traces
+      changed_when: false
+
+    - name: "ASSERT: Rerun cleaned the real state"
+      ansible.builtin.assert:
+        that:
+          - _real_state_traces.stdout_lines == ['0', '0']
+
+    - name: "THEN: The IP-independent check passes on the clean ruleset"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/assert_no_bootstrap_ssh_rule.yml"

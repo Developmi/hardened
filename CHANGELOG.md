@@ -10,6 +10,12 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.2] - 2026-12-25
+
+### Fixed
+
+- The lockdown check that refuses a leftover first-deploy SSH rule no longer depends on `controller_ip`: on a rerun over Tailscale that variable holds the Tailscale address, so a rule for the old public address went undetected. It now rejects any `ip saddr <address> tcp dport 22 accept` other than the Tailscale range, on disk and in the live input chain (`assert_no_bootstrap_ssh_rule.yml`).
+
 ## [9.0.1] - 2026-12-25
 
 ### Fixed
