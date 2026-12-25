@@ -13,8 +13,8 @@
   "userns-remap": "default",
   "default-address-pools": [
     {
-      "base": "172.80.0.0/16",
-      "size": 24
+      "base": "{{ docker_address_pool_base }}",
+      "size": {{ docker_address_pool_size }}
     }
   ]
 }

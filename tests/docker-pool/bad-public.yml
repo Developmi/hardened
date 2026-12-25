@@ -1,0 +1,2 @@
+---
+docker_address_pool_base: "172.80.0.0/16"
