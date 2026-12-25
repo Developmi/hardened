@@ -1,8 +1,52 @@
 ---
+# ==============================================================================
+# Molecule Converge - L3 Observability (render only)
+# ==============================================================================
+# A container has no Docker daemon, so the stack cannot be started here.
+# What can be proven is what the role would deploy: every template it ships is
+# rendered with the production defaults and images, and verify.yml checks the
+# result. Live behaviour (scrapes, alerts firing) is a VM concern.
+# ==============================================================================
+
 - name: Converge
   hosts: all
   become: true
+  gather_facts: true
+  vars:
+    role_dir: "{{ playbook_dir }}/../../roles/L3_observability"
+    render_dir: /tmp/l3-render
+  pre_tasks:
+    - name: "Load the pinned images and shared defaults the role consumes"
+      ansible.builtin.include_vars:
+        file: "{{ item }}"
+      loop:
+        - "{{ playbook_dir }}/../../inventory/group_vars/all/images.yml"
+        - "{{ role_dir }}/defaults/main.yml"
+    - name: "Set the values production takes from group_vars and SOPS"
+      ansible.builtin.set_fact:
+        app_base_dir: /srv/app
+        cluster_name: molecule
+        observability_stack_network_name: observability_stack_net
+        observability_stack_network_external: false
+        caddy_user_uid: 1337
+        caddy_user_gid: 1337
+        grafana_admin_password: molecule-placeholder-password  # pragma: allowlist secret
+        tailscale_ip: 100.64.0.10
   tasks:
-    - name: "Replace this with the actual role/playbook include for the layer"
-      ansible.builtin.debug:
-        msg: "Executing convergence for the layer"
+    - name: "Create the render directory"
+      ansible.builtin.file:
+        path: "{{ render_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: "Render every L3 template with the production defaults"
+      ansible.builtin.template:
+        src: "{{ role_dir }}/general/templates/{{ item }}.j2"
+        dest: "{{ render_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - exporters-docker-compose.yml
+        - observability-stack-docker-compose.yml
+        - victoriametrics-scrape.yml
+        - blackbox-config.yml
+        - grafana-alert-rules.yml
