@@ -231,6 +231,49 @@ rate_limit {
 import rate_limiting
 {% endif %}
 {% endmacro %}
+{% macro guard_route(svc, _profile, _waf_snippet, _ui_managed) %}
+{% set _bg = svc.body_guard %}
+{% set _paths = [] %}
+{# Escape regex metacharacters only; '-' and '/' stay literal (CEL strings reject \- ). #}
+{% set _esc = '([.+*?()|\\[\\]{}^$\\\\])' %}
+{% for _p in _bg.large.paths | default([]) %}
+{% if _p.endswith('/*') %}
+{% set _ = _paths.append("{path} == '" ~ _p[:-2] ~ "'") %}
+{% set _ = _paths.append("{path}.startsWith('" ~ _p[:-1] ~ "')") %}
+{% else %}
+{% set _ = _paths.append("{path} == '" ~ _p ~ "'") %}
+{% endif %}
+{% endfor %}
+# Body guard: everything that must run before the WAF reads a body lives in
+# one route (written order), so the global `order coraza_waf first` stays.
+route {
+{{ rl(svc, _profile) | indent(8, true) }}
+    import perimeter_hardening
+
+    # Anything with a body that is not an expected type gets 415 before the WAF sees it.
+    @unexpected_body {
+        method POST PUT PATCH
+        not header_regexp Content-Type (?i)^\s*({{ _bg.content_types | map('regex_replace', _esc, '\\\\\\1') | join('|') }})\s*(;|$)
+        not header Content-Length 0
+    }
+    respond @unexpected_body "Unsupported Media Type" 415
+
+    {% if _paths %}
+    @small_body expression `!({http.request.header.Content-Type}.matches('(?i)^\\s*{{ _bg.large.content_type | regex_replace(_esc, '\\\\\\1') }}') && ({{ _paths | unique | join(' || ') }}))`
+    {% else %}
+    @small_body expression `true`
+    {% endif %}
+    request_body @small_body {
+        max_size {{ _bg.max_size }}
+    }
+    request_body {
+        max_size {{ _bg.large.max_size | default(_bg.max_size) }}
+    }
+    {% if not _ui_managed and _profile.import_waf | default(false) %}
+    import {{ _waf_snippet }}
+    {% endif %}
+}
+{% endmacro %}
 {% macro rp_inner(ph) %}
 {% if ph.standard | default(false) %}
 header_up Host      {host}
@@ -317,48 +360,8 @@ transport http {
     }
     {% endif %}
 
-    {% if svc.body_guard is defined %}
-    {% set _bg = svc.body_guard %}
-    {% set _paths = [] %}
-    {# Escape regex metacharacters only; '-' and '/' stay literal (CEL strings reject \- ). #}
-    {% set _esc = '([.+*?()|\\[\\]{}^$\\\\])' %}
-    {% for _p in _bg.large.paths | default([]) %}
-    {% if _p.endswith('/*') %}
-    {% set _ = _paths.append("{path} == '" ~ _p[:-2] ~ "'") %}
-    {% set _ = _paths.append("{path}.startsWith('" ~ _p[:-1] ~ "')") %}
-    {% else %}
-    {% set _ = _paths.append("{path} == '" ~ _p ~ "'") %}
-    {% endif %}
-    {% endfor %}
-    # Body guard: everything that must run before the WAF reads a body lives in
-    # one route (written order), so the global `order coraza_waf first` stays.
-    route {
-{{ rl(svc, _profile) | indent(8, true) }}
-        import perimeter_hardening
-
-        # Anything with a body that is not an expected type gets 415 before the WAF sees it.
-        @unexpected_body {
-            method POST PUT PATCH
-            not header_regexp Content-Type (?i)^\s*({{ _bg.content_types | map('regex_replace', _esc, '\\\\\\1') | join('|') }})\s*(;|$)
-            not header Content-Length 0
-        }
-        respond @unexpected_body "Unsupported Media Type" 415
-
-        {% if _paths %}
-        @small_body expression `!({http.request.header.Content-Type}.matches('(?i)^\\s*{{ _bg.large.content_type | regex_replace(_esc, '\\\\\\1') }}') && ({{ _paths | unique | join(' || ') }}))`
-        {% else %}
-        @small_body expression `true`
-        {% endif %}
-        request_body @small_body {
-            max_size {{ _bg.max_size }}
-        }
-        request_body {
-            max_size {{ _bg.large.max_size | default(_bg.max_size) }}
-        }
-        {% if not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
-        {% endif %}
-    }
+    {% if svc.body_guard is defined and not ph.websocket | default(false) %}
+{{ guard_route(svc, _profile, _waf_snippet, _ui_managed) | indent(4, true) }}
     {% endif %}
 
     {% if _ui_managed %}
@@ -380,7 +383,9 @@ transport http {
         }
     }
     handle {
-        {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
+        {% if svc.body_guard is defined %}
+{{ guard_route(svc, _profile, _waf_snippet, _ui_managed) | indent(8, true) }}
+        {% elif not _ui_managed and _profile.import_waf | default(false) %}
         import {{ _waf_snippet }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {

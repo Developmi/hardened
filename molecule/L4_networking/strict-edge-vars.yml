@@ -78,3 +78,19 @@ services:
           - /panel/animales
           - /panel/animales/*
           - /panel/perfil
+  - name: guard-ws
+    domain: guardws.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyLimit 29360128
+    proxy_headers:
+      standard: true
+      websocket: true
+    body_guard:
+      content_types:
+        - multipart/form-data
+      max_size: 256KiB

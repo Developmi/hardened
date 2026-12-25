@@ -812,6 +812,24 @@
           - "\"{path} == '/panel/perfil'\" in guard_site"
           - "'import rate_limiting' not in guard_site"
 
+    # A top-level route sorts after `handle`, so with WebSockets on the guard
+    # has to live inside the terminal handle block or it would never run.
+    - name: "GIVEN: Cut the guarded WebSocket site block"
+      ansible.builtin.set_fact:
+        guard_ws_site: "{{ edge_strict | regex_search('(?s)guardws\\.example\\.net \\{.*?\\n\\}') }}"
+
+    - name: "THEN: With WebSockets the body guard runs inside the terminal handle, before the proxy"
+      ansible.builtin.assert:
+        that:
+          - "guard_ws_site.count('route {') == 1"
+          - "guard_ws_site.count('import perimeter_hardening') == 1"
+          - "guard_ws_site.index('handle @ws') < guard_ws_site.index('handle {')"
+          - "guard_ws_site.index('handle {') < guard_ws_site.index('route {')"
+          - "guard_ws_site.index('route {') < guard_ws_site.index('import waf_guardws_example_net')"
+          - "guard_ws_site.index('import waf_guardws_example_net') < guard_ws_site.rindex('reverse_proxy')"
+          - "guard_ws_site.count('import waf_guardws_example_net') == 1"
+          - "guard_ws_site.count('request_body') == 2"
+
     - name: "THEN: Compose joins the external app network on caddy only"
       ansible.builtin.assert:
         that:
