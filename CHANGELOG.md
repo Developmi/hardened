@@ -10,8 +10,16 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-25
+
+Breaking: `make nuke` now requires `TARGET`, the nftables `forward` chain is default-drop and the Docker range no longer reaches every host service. Review `docs/operations/OPERATIONS_RUNBOOK.md` before upgrading.
+
 ### Added
 
+- **Real L3 observability tests**: the `L3_observability` Molecule scenario renders every stack template and asserts digest pins, hardening flags, loopback/Tailscale-only publishing, scrape targets, retention and alert rules. It runs in CI.
+- **Weekly full Molecule run** (Monday 06:00 UTC), so drift on `main` surfaces without per-push runs.
+- **Nuke guard inventory marker**: any host with `nuke_protected=true` is never a valid target; one protected host in the target list stops the whole run.
+- **`scripts/vm-lab.sh`**: persistent single-VM lab for rehearsals.
 - **Ubuntu 24.04 (noble) and 26.04 (resolute) support** on amd64: the L1 gate accepts 22.04, 24.04 and 26.04 (anything else fails loudly), with Docker Engine pins and a noble Molecule platform, validated in QEMU VMs including a reboot. Releases after 22.04 keep universe in a deb822 `ubuntu.sources` file, so the universe check no longer adds a conflicting second source.
 - **Debian 13 (trixie) support** on amd64: L1 baseline, L2 compliance and the Docker Engine pin, proven by Molecule platforms and by a QEMU VM run (live controls and SSH after reboot). See `docs/operations/COMPATIBILITY_MATRIX.md`.
 - **`scripts/vm-test.sh`**: single-VM QEMU harness (2 GB, 2 CPUs, user-mode network) that checks live auditd, nftables, sysctl, Docker firewall behaviour and a reboot.
@@ -25,6 +33,7 @@ status: active
 
 ### Changed
 
+- **cAdvisor** image is now pinned by digest (found by the new L3 test).
 - **Firewall**: containers in `172.16.0.0/12` no longer reach every host service (ICMP plus `docker_to_host_tcp_ports` only), and the nftables `forward` chain is default-drop, allowing established traffic and Docker or Tailscale interfaces. Containers keep reaching the exporter ports (9100 and cAdvisor) when metrics exporters are enabled, and `systemctl restart nftables` no longer wipes Docker's tables (unit drop-in), so published ports survive it.
 - **restic**: the host binary moved from 0.19.1 to 0.20.0 to match the container image, and the backup role asserts both share one version.
 - Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, README badges aligned to dynamic open-source endpoints, and `SECURITY.md` updated for `8.x`.
