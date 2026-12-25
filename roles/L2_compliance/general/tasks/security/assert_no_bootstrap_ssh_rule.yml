@@ -1,0 +1,32 @@
+---
+# ==============================================================================
+# SECURITY - refuse a firewall that still opens SSH to a specific address
+# ==============================================================================
+# After lockdown the only SSH accept rules are the Tailscale ones. Any other
+# `ip saddr <address> tcp dport 22 accept` is a leftover first-deploy exception.
+# The check does not depend on controller_ip: on a rerun over Tailscale that
+# variable holds the Tailscale address, not the public one the old rule used.
+# Checks both the file on disk and the live input chain.
+# ==============================================================================
+
+- name: "L2 | VERIFY - Count SSH exceptions for specific addresses (disk, live input chain)"
+  ansible.builtin.shell: |
+    set -o pipefail
+    pat='ip saddr ([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]+)? tcp dport 22 accept'
+    { grep -E "$pat" /etc/nftables.conf || true; } | { grep -vF '100.64.0.0/10' || true; } | wc -l
+    { nft list chain inet filter input | grep -E "$pat" || true; } | { grep -vF '100.64.0.0/10' || true; } | wc -l
+  args:
+    executable: /bin/bash
+  register: _nft_ssh_exceptions
+  changed_when: false
+  check_mode: false
+  tags: [lockdown, firewall]
+
+- name: "L2 | VERIFY - Fail if a first-deploy SSH exception survived"
+  ansible.builtin.fail:
+    msg: >-
+      Lockdown FAILED on {{ inventory_hostname }}: a first-deploy SSH rule for a
+      specific address is still present (file, live input chain):
+      {{ _nft_ssh_exceptions.stdout_lines }}. Public SSH is not closed.
+  when: _nft_ssh_exceptions.stdout_lines != ['0', '0']
+  tags: [lockdown, firewall]
