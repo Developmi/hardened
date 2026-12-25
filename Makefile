@@ -510,9 +510,8 @@ upgrade: ## Controlled rolling OS package upgrade [TARGET=<host>]
 	$(ANSIBLE_RUN) playbooks/ops/upgrade.yml $(ANSIBLE_FLAGS)
 
 nuke: ## Destructive teardown, TARGET=<host> required, never brain-1/muscle-1 [CONFIRM=DESTROY_ALL_INFRASTRUCTURE]
-	@test -n "$(TARGET)" || (echo "ERROR: Nuke needs TARGET=<host>; it never acts on every host." && exit 1)
 	@test "$(CONFIRM)" = "$(NUKE_CONFIRM_PHRASE)" || (echo "ERROR: Nuke requires explicit confirmation. Set CONFIRM=$(NUKE_CONFIRM_PHRASE)" && exit 1)
-	@echo "=== NUKE: DESTROYING $(TARGET) ==="
+	@echo "=== NUKE: target '$(TARGET)' (the guard play refuses empty, all and protected hosts) ==="
 	$(ANSIBLE_RUN) playbooks/ops/nuke.yml $(ANSIBLE_FLAGS)
 
 # ==============================================================================

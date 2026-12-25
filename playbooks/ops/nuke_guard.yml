@@ -5,8 +5,10 @@
 # Lives in the playbook, not only in the Makefile, so calling the playbook
 # directly gets the same protection.
 #   - An explicit --limit is mandatory ("all" and "*" do not count).
-#   - brain-1 and muscle-1 are never valid targets, whatever the inventory
-#     groups say (the [production] group is optional in example inventories).
+#   - brain-1 and muscle-1, members of [production], and any host with
+#     nuke_protected=true in the inventory are never valid targets. One
+#     protected host stops the whole run, so a mixed target list cannot
+#     partly proceed.
 # ==============================================================================
 
 - name: Nuke guard
@@ -28,10 +30,20 @@
         quiet: true
       run_once: true
 
-    - name: Refuse protected hosts and members of the production group
+    - name: Refuse the whole run if any targeted host is protected
       ansible.builtin.assert:
-        that:
-          - inventory_hostname not in nuke_protected_hosts
-          - "'production' not in groups or inventory_hostname not in groups['production']"
-        fail_msg: "Nuke refuses to act on {{ inventory_hostname }} (protected host)."
+        that: _nuke_refused | length == 0
+        fail_msg: "Nuke refuses to run: protected host(s) in the target set: {{ _nuke_refused | join(', ') }}."
         quiet: true
+      run_once: true
+      vars:
+        _nuke_refused: >-
+          {{ ansible_play_hosts_all
+             | select('in', nuke_protected_hosts + (groups['production'] | default([])))
+             | list
+             + ansible_play_hosts_all
+             | select('in', hostvars | dict2items
+                      | selectattr('value.nuke_protected', 'defined')
+                      | selectattr('value.nuke_protected')
+                      | map(attribute='key') | list)
+             | list }}

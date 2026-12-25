@@ -1,0 +1,12 @@
+---
+# Stand-in for nuke.yml: the guard first, then a play that would be destructive.
+- name: Guard
+  ansible.builtin.import_playbook: ../../../playbooks/ops/nuke_guard.yml
+
+- name: Destructive stand-in
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Report reaching the destructive play
+      ansible.builtin.debug:
+        msg: "NUKE_WOULD_RUN on {{ inventory_hostname }}"

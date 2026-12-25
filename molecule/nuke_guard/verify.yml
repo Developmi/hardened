@@ -7,6 +7,7 @@
   gather_facts: false
   vars:
     guard: "{{ playbook_dir }}/../../playbooks/ops/nuke_guard.yml"
+    chained: "{{ playbook_dir }}/fixture/guarded.yml"
     inv: "{{ playbook_dir }}/fixture/hosts.ini"
   tasks:
     - name: "WHEN: guard runs with no limit"
@@ -45,6 +46,24 @@
       changed_when: false
       failed_when: false
 
+    - name: "WHEN: guard runs against a safe host together with a protected one"
+      ansible.builtin.command: "ansible-playbook -i {{ inv }} --limit brain-1,scratch-1 {{ chained }}"
+      register: mixed
+      changed_when: false
+      failed_when: false
+
+    - name: "WHEN: guard runs against a host flagged nuke_protected in the inventory"
+      ansible.builtin.command: "ansible-playbook -i {{ inv }} --limit scratch-2 {{ guard }}"
+      register: flagged
+      changed_when: false
+      failed_when: false
+
+    - name: "WHEN: guard runs against a safe host together with a flagged one"
+      ansible.builtin.command: "ansible-playbook -i {{ inv }} --limit scratch-1,scratch-2 {{ chained }}"
+      register: flagged_mixed
+      changed_when: false
+      failed_when: false
+
     - name: "THEN: unsafe invocations are refused and the safe one passes"
       ansible.builtin.assert:
         that:
@@ -53,9 +72,15 @@
           - brain.rc != 0
           - muscle.rc != 0
           - group_with_protected.rc != 0
+          - mixed.rc != 0
+          - "'NUKE_WOULD_RUN' not in mixed.stdout"
+          - flagged.rc != 0
+          - flagged_mixed.rc != 0
+          - "'NUKE_WOULD_RUN' not in flagged_mixed.stdout"
           - scratch.rc == 0
         fail_msg: >-
           rc no_limit={{ no_limit.rc }} all={{ limit_all.rc }} brain-1={{ brain.rc }}
           muscle-1={{ muscle.rc }} muscle-group={{ group_with_protected.rc }}
-          scratch-1={{ scratch.rc }}
+          mixed={{ mixed.rc }} flagged={{ flagged.rc }}
+          flagged+safe={{ flagged_mixed.rc }} scratch-1={{ scratch.rc }}
         success_msg: "nuke guard refuses unlimited and protected targets, allows scratch-1"
