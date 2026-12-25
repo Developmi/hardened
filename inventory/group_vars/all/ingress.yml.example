@@ -61,6 +61,13 @@ ingress_services:
     #   - SecRequestBodyLimit 29360128
     # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}
     # encode: [zstd, gzip]
+    # body_guard:                        # runs before the WAF reads any body, in one route
+    #   content_types: [multipart/form-data, application/x-www-form-urlencoded]  # others with a body get 415
+    #   max_size: 256KiB                 # default body limit
+    #   large:                           # bigger limit for one content type on some paths
+    #     max_size: 27MiB
+    #     content_type: multipart/form-data
+    #     paths: [/panel/uploads, /panel/uploads/*]   # "/*" also matches everything below
     # max_body_size: 27MiB               # MiB, not MB: Caddy reads MB as 10^6 bytes
     # referrer_policy_if_missing: true   # renders ?Referrer-Policy (the app's own header wins)
     # extra_headers: {X-Permitted-Cross-Domain-Policies: "none"}

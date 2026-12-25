@@ -218,6 +218,19 @@
 #     permissions_policy: "camera=(), microphone=(), geolocation=()"
 #
 {# Inner lines of reverse_proxy, shared by the three upstream blocks below. #}
+{% macro rl(svc, _profile) %}
+{% if svc.rate_limit is defined %}
+rate_limit {
+    zone {{ svc.rate_limit.zone }} {
+        key {{ svc.rate_limit.key | default('{client_ip}') }}
+        events {{ svc.rate_limit.events }}
+        window {{ svc.rate_limit.window | default('1m') }}
+    }
+}
+{% elif _profile.rate_limit | default(100) > 0 %}
+import rate_limiting
+{% endif %}
+{% endmacro %}
 {% macro rp_inner(ph) %}
 {% if ph.standard | default(false) %}
 header_up Host      {host}
@@ -289,26 +302,62 @@ transport http {
         format json
     }
 
+    {% if svc.body_guard is not defined %}
     import perimeter_hardening
 
-    {% if svc.rate_limit is defined %}
-    rate_limit {
-        zone {{ svc.rate_limit.zone }} {
-            key {{ svc.rate_limit.key | default('{client_ip}') }}
-            events {{ svc.rate_limit.events }}
-            window {{ svc.rate_limit.window | default('1m') }}
-        }
-    }
-    {% elif _profile.rate_limit | default(100) > 0 %}
-    import rate_limiting
+{{ rl(svc, _profile) | indent(4, true) }}
     {% endif %}
 
     {% if svc.encode is defined and svc.encode | length > 0 %}
     encode {{ svc.encode | join(' ') }}
     {% endif %}
-    {% if svc.max_body_size is defined %}
+    {% if svc.max_body_size is defined and svc.body_guard is not defined %}
     request_body {
         max_size {{ svc.max_body_size }}
+    }
+    {% endif %}
+
+    {% if svc.body_guard is defined %}
+    {% set _bg = svc.body_guard %}
+    {% set _paths = [] %}
+    {# Escape regex metacharacters only; '-' and '/' stay literal (CEL strings reject \- ). #}
+    {% set _esc = '([.+*?()|\\[\\]{}^$\\\\])' %}
+    {% for _p in _bg.large.paths | default([]) %}
+    {% if _p.endswith('/*') %}
+    {% set _ = _paths.append("{path} == '" ~ _p[:-2] ~ "'") %}
+    {% set _ = _paths.append("{path}.startsWith('" ~ _p[:-1] ~ "')") %}
+    {% else %}
+    {% set _ = _paths.append("{path} == '" ~ _p ~ "'") %}
+    {% endif %}
+    {% endfor %}
+    # Body guard: everything that must run before the WAF reads a body lives in
+    # one route (written order), so the global `order coraza_waf first` stays.
+    route {
+{{ rl(svc, _profile) | indent(8, true) }}
+        import perimeter_hardening
+
+        # Anything with a body that is not an expected type gets 415 before the WAF sees it.
+        @unexpected_body {
+            method POST PUT PATCH
+            not header_regexp Content-Type (?i)^\s*({{ _bg.content_types | map('regex_replace', _esc, '\\\\\\1') | join('|') }})\s*(;|$)
+            not header Content-Length 0
+        }
+        respond @unexpected_body "Unsupported Media Type" 415
+
+        {% if _paths %}
+        @small_body expression `!({http.request.header.Content-Type}.matches('(?i)^\\s*{{ _bg.large.content_type | regex_replace(_esc, '\\\\\\1') }}') && ({{ _paths | unique | join(' || ') }}))`
+        {% else %}
+        @small_body expression `true`
+        {% endif %}
+        request_body @small_body {
+            max_size {{ _bg.max_size }}
+        }
+        request_body {
+            max_size {{ _bg.large.max_size | default(_bg.max_size) }}
+        }
+        {% if not _ui_managed and _profile.import_waf | default(false) %}
+        import {{ _waf_snippet }}
+        {% endif %}
     }
     {% endif %}
 
@@ -331,7 +380,7 @@ transport http {
         }
     }
     handle {
-        {% if not _ui_managed and _profile.import_waf | default(false) %}
+        {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
         import {{ _waf_snippet }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {
@@ -339,7 +388,7 @@ transport http {
         }
     }
     {% else %}
-    {% if not _ui_managed and _profile.import_waf | default(false) %}
+    {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
     import {{ _waf_snippet }}
     {% endif %}
     reverse_proxy {{ svc.upstream }} {

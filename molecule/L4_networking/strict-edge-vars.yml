@@ -52,3 +52,29 @@ services:
       - X-AspNet-Version
     extra_headers:
       X-Permitted-Cross-Domain-Policies: "none"
+  - name: guard-edge
+    domain: guard.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyLimit 29360128
+    rate_limit:
+      zone: guard
+      key: "{client_ip}"
+      events: 120
+      window: 1m
+    body_guard:
+      content_types:
+        - multipart/form-data
+        - application/x-www-form-urlencoded
+      max_size: 256KiB
+      large:
+        max_size: 27MiB
+        content_type: multipart/form-data
+        paths:
+          - /panel/animales
+          - /panel/animales/*
+          - /panel/perfil

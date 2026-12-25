@@ -18,6 +18,7 @@ status: active
 - Per-site options in `ingress_services`: `rate_limit` (own zone, `{client_ip}` key), `encode`, `max_body_size`, `waf_extra_directives` (the site gets its own WAF snippet), `referrer_policy_if_missing`, `extra_headers`, `remove_headers` and, under `proxy_headers`, `real_ip`, `forwarded_for`, `dial_timeout` and `response_header_timeout`. See `ingress.yml.example`.
 - The edge refuses to deploy, before touching the running container, when a network listed in `caddy_external_networks` does not exist. The role never creates those networks: the app that owns them sets their subnet and bridge name.
 - `caddy_memory_limit` (default `1G`, the previous fixed value) and `caddy_cpu_limit` (default empty, unlimited) set the edge container limits per host. Coraza buffers request bodies in RAM, so raise it where `SecRequestBodyLimit` allows large uploads.
+- Per-site `body_guard`: one `route` that runs rate limit, perimeter rules, a 415 for any body that is not one of `content_types`, body limits (a small default and a bigger one for one content type on chosen paths) and then the WAF, without touching the global `order coraza_waf first`. Without it Coraza reads every body first, so a large `application/octet-stream` POST can use gigabytes of RAM and minutes of CPU before any size limit applies.
 - `caddy_audit_log_retention_days` installs a logrotate rule (copytruncate) for the Coraza audit log, which Caddy cannot rotate.
 
 ### Fixed

@@ -785,6 +785,33 @@
             (edge_default | regex_search('(?s)plain\\.example\\.com \\{.*?\\n\\}') | regex_replace('roll_[a-z_]+ \\S+', ''))
             == (edge_strict | regex_search('(?s)plain\\.example\\.com \\{.*?\\n\\}') | regex_replace('roll_[a-z_]+ \\S+', ''))
 
+    - name: "GIVEN: Cut the guarded site block"
+      ansible.builtin.set_fact:
+        guard_site: "{{ edge_strict | regex_search('(?s)guard\\.example\\.net \\{.*?\\n\\}') }}"
+
+    # Everything that must run before the WAF reads a body lives in one route,
+    # so the global directive order stays untouched.
+    - name: "THEN: Body guard runs rate limit, perimeter, 415 and body limits before the WAF, inside one route"
+      ansible.builtin.assert:
+        that:
+          - "guard_site.count('route {') == 1"
+          - "guard_site.count('import perimeter_hardening') == 1"
+          - "guard_site.count('request_body') == 2"
+          - "guard_site.index('route {') < guard_site.index('zone guard {')"
+          - "guard_site.index('zone guard {') < guard_site.index('import perimeter_hardening')"
+          - "guard_site.index('import perimeter_hardening') < guard_site.index('respond @unexpected_body \"Unsupported Media Type\" 415')"
+          - "guard_site.index('respond @unexpected_body') < guard_site.index('request_body @small_body')"
+          - "guard_site.index('request_body @small_body') < guard_site.index('import waf_guard_example_net')"
+          - "guard_site.index('import waf_guard_example_net') < guard_site.index('reverse_proxy')"
+          - "'method POST PUT PATCH' in guard_site"
+          - "'(multipart/form-data|application/x-www-form-urlencoded)' in guard_site"
+          - "'max_size 256KiB' in guard_site"
+          - "'max_size 27MiB' in guard_site"
+          - "\"{path}.startsWith('/panel/animales/')\" in guard_site"
+          - "\"{path} == '/panel/animales'\" in guard_site"
+          - "\"{path} == '/panel/perfil'\" in guard_site"
+          - "'import rate_limiting' not in guard_site"
+
     - name: "THEN: Compose joins the external app network on caddy only"
       ansible.builtin.assert:
         that:
