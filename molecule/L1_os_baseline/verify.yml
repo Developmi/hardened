@@ -58,3 +58,27 @@
         fail_msg: "docker_version_map lacks a pin for a supported Debian release (L6 would abort)."
         success_msg: "Docker Engine pins exist for bookworm and trixie."
       run_once: true
+
+    # ── Debian: unattended security updates are on, security-only, no auto reboot
+    # (Ubuntu ships its own stock unattended-upgrades configuration.)
+    - name: "WHEN: Read the APT periodic and unattended-upgrades configuration"
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      register: _apt_conf
+      loop:
+        - /etc/apt/apt.conf.d/10periodic
+        - /etc/apt/apt.conf.d/50unattended-upgrades
+      when: ansible_facts['distribution'] == 'Debian'
+
+    - name: "THEN: Security updates apply automatically and never reboot the host"
+      ansible.builtin.assert:
+        that:
+          - _periodic is search('Unattended-Upgrade "1"')
+          - _unattended is search('-security')
+          - _unattended is search('Automatic-Reboot "false"')
+          - _unattended is not search('-updates"')
+        fail_msg: "Unattended upgrades are not security-only, or may reboot the host."
+      when: ansible_facts['distribution'] == 'Debian'
+      vars:
+        _periodic: "{{ _apt_conf.results[0].content | b64decode }}"
+        _unattended: "{{ _apt_conf.results[1].content | b64decode }}"

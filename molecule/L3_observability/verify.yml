@@ -1,8 +1,131 @@
 ---
-- name: Verify SDD Specifications
+# ==============================================================================
+# Molecule Verify - L3 Observability (rendered output)
+# ==============================================================================
+# Checks the files the role would deploy (rendered by converge.yml): supply
+# chain pinning, container hardening, what is published and where, and that the
+# scrape config agrees with the exporters it points at.
+# ==============================================================================
+
+- name: Verify
   hosts: all
-  gather_facts: true
+  gather_facts: false
+  vars:
+    render_dir: /tmp/l3-render
+    tailscale_bind_ip: 100.64.0.10
   tasks:
-    - name: "THEN: The system must meet the baseline state"
-      ansible.builtin.debug:
-        msg: "Implement SDD assertions here (ansible.builtin.assert)"
+    - name: "GIVEN: Read the rendered files"
+      ansible.builtin.slurp:
+        src: "{{ render_dir }}/{{ item }}"
+      loop:
+        - exporters-docker-compose.yml
+        - observability-stack-docker-compose.yml
+        - victoriametrics-scrape.yml
+        - blackbox-config.yml
+        - grafana-alert-rules.yml
+      register: _files
+
+    - name: "GIVEN: Parse them"
+      ansible.builtin.set_fact:
+        exporters: "{{ (_files.results[0].content | b64decode | from_yaml).services }}"
+        stack: "{{ (_files.results[1].content | b64decode | from_yaml).services }}"
+        scrape: "{{ _files.results[2].content | b64decode | from_yaml }}"
+        blackbox: "{{ _files.results[3].content | b64decode | from_yaml }}"
+        alerts: "{{ _files.results[4].content | b64decode | from_yaml }}"
+        _scrape_jobs: "{{ (_files.results[2].content | b64decode | from_yaml).scrape_configs | map(attribute='job_name') | list }}"
+        _alert_titles: "{{ (_files.results[4].content | b64decode | from_yaml).groups | map(attribute='rules') | flatten | map(attribute='title') | list }}"
+
+    # ── Supply chain ──────────────────────────────────────────────────────────
+    - name: "THEN: Every image is pinned by digest (no tag can move under us)"
+      ansible.builtin.assert:
+        that:
+          - (exporters | dict2items + stack | dict2items) | map(attribute='value.image') | select('search', '@sha256:[0-9a-f]{64}$') | list | length == (exporters | length) + (stack | length)
+        fail_msg: >-
+          Images without a digest: {{ (exporters | dict2items + stack | dict2items)
+          | map(attribute='value.image') | reject('search', '@sha256:[0-9a-f]{64}$') | list }}
+        success_msg: "All {{ (exporters | length) + (stack | length) }} images are digest-pinned."
+
+    - name: "THEN: No image uses the latest tag"
+      ansible.builtin.assert:
+        that:
+          - (exporters | dict2items + stack | dict2items) | map(attribute='value.image') | select('search', ':latest') | list | length == 0
+
+    # ── Container hardening ───────────────────────────────────────────────────
+    - name: "THEN: Every service drops all capabilities and cannot gain privileges"
+      ansible.builtin.assert:
+        that:
+          - item.value.cap_drop == ['ALL']
+          - "'no-new-privileges:true' in item.value.security_opt"
+        fail_msg: "{{ item.key }} is not hardened (cap_drop / no-new-privileges)."
+      loop: "{{ (exporters | dict2items) + (stack | dict2items) }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: "THEN: Every service restarts unless stopped"
+      ansible.builtin.assert:
+        that:
+          - item.value.restart == 'unless-stopped'
+      loop: "{{ (exporters | dict2items) + (stack | dict2items) }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    # ── Exposure ──────────────────────────────────────────────────────────────
+    - name: "THEN: The stack publishes no host port (reached only through the shared network)"
+      ansible.builtin.assert:
+        that:
+          - item.value.ports is not defined
+        fail_msg: "{{ item.key }} publishes {{ item.value.ports | default([]) }} on the host."
+      loop: "{{ stack | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: "THEN: Exporters publish only on the private mesh address, never on all interfaces"
+      ansible.builtin.assert:
+        that:
+          - item.value.ports | length == 1
+          - item.value.ports[0] is match(tailscale_bind_ip ~ ':')
+        fail_msg: "{{ item.key }} ports {{ item.value.ports }} are not bound to {{ tailscale_bind_ip }}."
+      loop: "{{ exporters | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    # ── Scrape configuration ──────────────────────────────────────────────────
+    - name: "THEN: The scrape config covers host, container, storage and probe metrics"
+      ansible.builtin.assert:
+        that:
+          - "'node-exporter' in _scrape_jobs"
+          - "'cadvisor' in _scrape_jobs"
+          - "'victoria-metrics' in _scrape_jobs"
+          - "'blackbox-exporter' in _scrape_jobs"
+          - "'alloy' in _scrape_jobs"
+
+    - name: "THEN: Scrape ports match the ports the exporters actually publish"
+      vars:
+        _published: "{{ exporters | dict2items | map(attribute='value.ports') | flatten | map('regex_replace', '^.*:([0-9]+):[0-9]+$', '\\1') | list }}"
+        _targets: >-
+          {{ scrape.scrape_configs
+             | selectattr('job_name', 'in', ['node-exporter', 'cadvisor'])
+             | map(attribute='static_configs') | flatten
+             | map(attribute='targets') | flatten
+             | map('regex_replace', '^.*:([0-9]+)$', '\1') | unique | list }}
+      ansible.builtin.assert:
+        that:
+          - _targets | sort == _published | sort
+        fail_msg: "Scrape targets use ports {{ _targets }} but exporters publish {{ _published }}."
+
+    - name: "THEN: Metrics are retained for the configured period"
+      ansible.builtin.assert:
+        that:
+          - "'--retentionPeriod=14d' in stack['victoria-metrics'].command"
+
+    # ── Probes and alerts ─────────────────────────────────────────────────────
+    - name: "THEN: The default blackbox module exists"
+      ansible.builtin.assert:
+        that:
+          - "'http_2xx' in blackbox.modules"
+
+    - name: "THEN: Alert rules cover availability, saturation, certificates and the WAF"
+      ansible.builtin.assert:
+        that:
+          - _alert_titles | difference(['ServiceDown', 'HighCPU', 'HighMemory', 'DiskPressure', 'CertExpiry', 'CaddyWAFDetections']) | length == 0
+          - _alert_titles | length == 6

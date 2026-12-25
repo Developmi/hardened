@@ -93,6 +93,6 @@ grafana_image: "grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9
 # Docs: https://github.com/prometheus/node_exporter/releases/tag/v1.13.1
 node_exporter_image: "prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe"
 # Docs: https://github.com/google/cadvisor/releases/tag/v0.60.5
-cadvisor_image: "ghcr.io/google/cadvisor:v0.60.5"
+cadvisor_image: "ghcr.io/google/cadvisor:v0.60.5@sha256:763aecf1c32c2be8a1a75f9abfc2fc461005c9dbbaa39cb356b354aac1296dbe"
 # Docs: https://github.com/prometheus/blackbox_exporter/releases/tag/v0.30.0
 blackbox_exporter_image: "prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e"

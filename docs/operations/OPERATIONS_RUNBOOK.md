@@ -79,7 +79,7 @@ uv run ansible-vault edit inventory/group_vars/all/secrets.yml
 uv run ansible-vault view inventory/group_vars/all/secrets.yml
 ```
 
-`TARGET` is mandatory: `all` is refused, and `brain-1`, `muscle-1` and any host in the `production` group are never valid targets (`playbooks/ops/nuke_guard.yml`, covered by the `nuke_guard` Molecule scenario).
+`TARGET` is mandatory: `all` is refused, and `brain-1`, `muscle-1` any host in the `production` group and any host with `nuke_protected=true` in the inventory are never valid targets; one protected host in the list stops the whole run (`playbooks/ops/nuke_guard.yml`, covered by the `nuke_guard` Molecule scenario).
 
 Optional variable overrides:
 
