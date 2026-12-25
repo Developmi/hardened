@@ -68,3 +68,6 @@ proc_readers_group: proc_readers
 
 # ─── App path (for Caddy check - no Caddy in molecule) ─────────────────────
 app_base_dir: /opt/user/apps/dummy
+
+# Exercise the metrics-exporter branch of the firewall template.
+enable_metrics_exporters: true

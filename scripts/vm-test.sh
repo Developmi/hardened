@@ -79,6 +79,7 @@ done
 if [ "$rc" -eq 0 ]; then
     timeout 600 "${AP[@]}" tests/vm/verify.yml || rc=1
     timeout 900 "${AP[@]}" tests/vm/docker.yml || rc=1
+    timeout 900 "${AP[@]}" tests/vm/published_ports.yml || rc=1
 fi
 if [ "$rc" -eq 0 ]; then
     echo "vm-test: pre-reboot plain SSH check" >&2
@@ -97,6 +98,7 @@ if [ "$rc" -eq 0 ]; then
     if [ "$up" -eq 1 ]; then
         timeout 600 "${AP[@]}" tests/vm/verify.yml -e after_reboot=true || rc=1
         timeout 900 "${AP[@]}" tests/vm/docker.yml -e after_reboot=true || rc=1
+        timeout 900 "${AP[@]}" tests/vm/published_ports.yml || rc=1
     else
         rc=1
     fi

@@ -24,7 +24,7 @@ status: active
 
 ### Changed
 
-- **Firewall**: containers in `172.16.0.0/12` no longer reach every host service (ICMP plus `docker_to_host_tcp_ports` only), and the nftables `forward` chain is default-drop, allowing established traffic and Docker or Tailscale interfaces.
+- **Firewall**: containers in `172.16.0.0/12` no longer reach every host service (ICMP plus `docker_to_host_tcp_ports` only), and the nftables `forward` chain is default-drop, allowing established traffic and Docker or Tailscale interfaces. Containers keep reaching the exporter ports (9100 and cAdvisor) when metrics exporters are enabled, and `systemctl restart nftables` no longer wipes Docker's tables (unit drop-in), so published ports survive it.
 - **restic**: the host binary moved from 0.19.1 to 0.20.0 to match the container image, and the backup role asserts both share one version.
 - Documentation: validation scope rewritten (production on up to 2 Brain and 10 Muscle nodes; 3 Brain / 30 Muscle scale test in progress), supported systems restricted to Debian 12 and Ubuntu 22.04, standards described as "mapped to" instead of "compliant", Tailscale described as a private mesh, README badges aligned to dynamic open-source endpoints, and `SECURITY.md` updated for `8.x`.
 - Toolchain & CI/CD: added deterministic `tools/` installer (`tools/install.sh`, `tools/versions.mk`), Trivy/exception/dockerignore Make targets, `uv` + `docker-compose` Dependabot coverage, and consolidated GitHub Actions into `lint.yml`, `test.yml`, and `build.yml`.

@@ -1,0 +1,81 @@
+---
+# Inbound traffic to ports published by containers, with the default-drop forward
+# chain. A network namespace plays the outside world: "wan0" is a public-style
+# interface, and an interface named "tailscale0" stands in for the tailnet.
+# Run after tests/vm/docker.yml (needs Docker and netcat), before and after a reboot.
+- name: VM published ports checks
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "THEN: Published ports behave as designed, through reloads and restarts"
+      ansible.builtin.shell: |
+        set -u
+        fail=0
+        pass() { echo "PASS $*"; }
+        bad() { echo "FAIL $*"; fail=1; }
+        peer() { ip netns exec peer "$@"; }
+        reach() { peer nc -z -w 3 "$1" "$2" 2>/dev/null; }
+        wait_listeners() {
+          for _ in $(seq 1 30); do
+            peer nc -z -w 1 192.0.2.1 80 2>/dev/null && return 0; sleep 1
+          done
+          return 1
+        }
+        checks() {
+          label="$1"
+          wait_listeners || bad "$label: web container never answered"
+          reach 192.0.2.1 80  && pass "$label: 80/tcp answers from outside"  || bad "$label: 80/tcp blocked"
+          reach 192.0.2.1 443 && pass "$label: 443/tcp answers from outside" || bad "$label: 443/tcp blocked"
+          # busybox nc locks onto its first UDP peer, so re-arm the listener per try.
+          udp=1
+          for _ in 1 2 3; do
+            docker exec pp-web sh -c "pkill -f 'nc -lu'; : > /tmp/udp.out"
+            sleep 1
+            echo hello | peer nc -u -w 1 192.0.2.1 443 >/dev/null 2>&1
+            sleep 1
+            if docker exec pp-web cat /tmp/udp.out | grep -q hello; then udp=0; break; fi
+          done
+          [ "$udp" -eq 0 ] && pass "$label: 443/udp reaches the container" || bad "$label: 443/udp blocked"
+          reach 100.64.0.5 8000 && pass "$label: 8000 answers on the tailnet address" || bad "$label: 8000 blocked on tailscale0"
+          reach 100.64.0.5 9443 && pass "$label: 9443 answers on the tailnet address" || bad "$label: 9443 blocked on tailscale0"
+          reach 192.0.2.1 8000 && bad "$label: 8000 leaked to the public address" || pass "$label: 8000 closed on the public address"
+          reach 192.0.2.1 9443 && bad "$label: 9443 leaked to the public address" || pass "$label: 9443 closed on the public address"
+        }
+        cleanup() {
+          docker rm -f pp-web pp-ts >/dev/null 2>&1
+          ip netns del peer >/dev/null 2>&1
+          ip link del wan0 >/dev/null 2>&1
+          ip link del tailscale0 >/dev/null 2>&1
+        }
+        cleanup
+        ip netns add peer
+        ip link add wan0 type veth peer name wan1 && ip link set wan1 netns peer
+        ip addr add 192.0.2.1/24 dev wan0 && ip link set wan0 up
+        peer ip addr add 192.0.2.2/24 dev wan1; peer ip link set wan1 up; peer ip link set lo up
+        ip link add tailscale0 type veth peer name ts1 && ip link set ts1 netns peer
+        ip addr add 100.64.0.5/24 dev tailscale0 && ip link set tailscale0 up
+        peer ip addr add 100.64.0.9/24 dev ts1; peer ip link set ts1 up
+
+        docker run -d --restart=always --name pp-web -p 80:80 -p 443:443 -p 443:443/udp alpine:3.21 \
+          sh -c 'nc -lk -p 80 -e /bin/true & nc -lk -p 443 -e /bin/true & while true; do nc -lu -p 443 >> /tmp/udp.out; done' >/dev/null
+        docker run -d --restart=always --name pp-ts -p 100.64.0.5:8000:80 -p 100.64.0.5:9443:443 alpine:3.21 \
+          sh -c 'nc -lk -p 80 -e /bin/true & nc -lk -p 443 -e /bin/true & wait' >/dev/null
+
+        checks "initial"
+        tables_before=$(nft list tables | sort)
+        systemctl restart nftables
+        tables_after=$(nft list tables | sort)
+        [ "$tables_before" = "$tables_after" ] && echo "$tables_after" | grep -q 'ip nat' \
+          && pass "nftables reload keeps Docker's tables" || bad "nftables reload changed tables: $tables_after"
+        checks "after nftables reload"
+        systemctl restart docker
+        sleep 15
+        checks "after docker restart"
+        cleanup
+        exit $fail
+      args:
+        executable: /bin/bash
+      register: pp
+      changed_when: false
+      failed_when: pp.rc != 0
