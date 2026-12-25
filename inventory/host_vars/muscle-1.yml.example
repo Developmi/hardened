@@ -14,3 +14,15 @@
 #     - n8n
 # Default is empty (no blueprint app backups provisioned).
 deployed_apps: []
+
+# Edge options for this host (see roles/L4_networking/caddy/defaults/main.yml).
+# caddy_client_ip_headers: [CF-Connecting-IP]   # behind Cloudflare
+# caddy_external_networks: [app_edge]           # networks owned by the app stack
+# caddy_access_log_roll_size: 100MiB
+# caddy_access_log_roll_keep: 30
+# caddy_access_log_roll_keep_for: 2160h         # 90 days
+# caddy_audit_log_retention_days: 90            # 0 = leave the Coraza audit log alone
+
+# Keep the Docker address pool of an already running host (changing it restarts
+# the daemon). The default is private, 172.26.0.0/16.
+# docker_address_pool_base: "172.80.0.0/16"

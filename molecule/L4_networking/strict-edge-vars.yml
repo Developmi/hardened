@@ -1,0 +1,52 @@
+---
+# Fixture for the strict edge profile: Cloudflare client IP, per-site limits and
+# WAF directives, 90-day access logs and an app-owned external network. Applied
+# on top of vars.yml by converge.yml; the default fixture keeps pinning the
+# unchanged brain output (golden/Caddyfile.brain).
+client_ip_headers:
+  - CF-Connecting-IP
+access_log:
+  roll_size: 100MiB
+  roll_keep: 30
+  roll_keep_for: 2160h
+external_networks:
+  - app_edge
+audit_log_retention_days: 90
+services:
+  - name: strict-edge
+    domain: strict.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    tls_client_auth: cloudflare
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyAccess On
+      - SecRequestBodyLimit 10485760
+      - SecRequestBodyNoFilesLimit 1048576
+    rate_limit:
+      zone: strict
+      key: "{client_ip}"
+      events: 120
+      window: 1m
+    encode:
+      - zstd
+      - gzip
+    max_body_size: 10MB
+    proxy_headers:
+      standard: true
+      real_ip: "{client_ip}"
+      forwarded_for: "{client_ip}"
+      dial_timeout: 5s
+      response_header_timeout: 30s
+    x_frame_options: DENY
+    referrer_policy: strict-origin-when-cross-origin
+    referrer_policy_if_missing: true
+    permissions_policy: "camera=(), microphone=(), geolocation=(self), payment=()"
+    csp: "default-src 'self'; object-src 'none'; frame-ancestors 'none';"
+    remove_headers:
+      - X-Powered-By
+      - X-AspNet-Version
+    extra_headers:
+      X-Permitted-Cross-Domain-Policies: "none"

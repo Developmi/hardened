@@ -349,3 +349,38 @@
 
     - name: "THEN: The IP-independent check passes on the clean ruleset"
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/assert_no_bootstrap_ssh_rule.yml"
+
+# ==============================================================================
+# The Tailscale tag read must survive `--check` (read-only status, not skipped)
+# ==============================================================================
+- name: Verify the Tailscale tag read runs under --check
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "GIVEN: A tailscale stub that reports one advertised tag"
+      ansible.builtin.copy:
+        dest: /usr/local/bin/tailscale
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          echo '{"Self":{"Tags":["tag:muscle"]}}'
+      register: tailscale_stub
+      check_mode: false
+
+    - name: "WHEN: The role's tag read runs in check mode"
+      ansible.builtin.import_tasks: ../../roles/L2_compliance/general/tasks/tailscale/current_tags.yml
+      check_mode: true
+
+    - name: "THEN: The advertised tags were read, not skipped"
+      ansible.builtin.assert:
+        that:
+          - tailscale_current_tags == ['tag:muscle']
+        fail_msg: "SDD Failed: tag read returned {{ tailscale_current_tags | default('nothing') }} under --check"
+
+    - name: "Cleanup | Remove the tailscale stub"
+      ansible.builtin.file:
+        path: /usr/local/bin/tailscale
+        state: absent
+      when: tailscale_stub is changed
+      check_mode: false

@@ -1,0 +1,14 @@
+# Managed by Ansible (L4 caddy role). Caddy rotates its own access and runtime
+# logs but not the Coraza audit log, which Coraza keeps open for writing, hence
+# copytruncate. Retention: {{ caddy_audit_log_retention_days }} days.
+{{ app_base_dir }}/ingress/caddy-data/logs/coraza-audit.log {
+    daily
+    rotate {{ caddy_audit_log_retention_days }}
+    maxage {{ caddy_audit_log_retention_days }}
+    missingok
+    notifempty
+    compress
+    delaycompress
+    dateext
+    copytruncate
+}

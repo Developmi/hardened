@@ -82,23 +82,10 @@
 
     # Cloudflare real IP restoration (trusted_proxies)
     servers {
-        trusted_proxies static {
-            173.245.48.0/20
-            103.21.244.0/22
-            103.22.200.0/22
-            103.31.4.0/22
-            141.101.64.0/18
-            108.162.192.0/18
-            190.93.240.0/20
-            188.114.96.0/20
-            197.234.240.0/22
-            198.41.128.0/17
-            162.158.0.0/15
-            104.16.0.0/13
-            104.24.0.0/14
-            172.64.0.0/13
-            131.0.72.0/22
-        }
+        trusted_proxies static {{ caddy_trusted_proxies | join(' ') }}
+{% if caddy_client_ip_headers | length > 0 %}
+        client_ip_headers {{ caddy_client_ip_headers | join(' ') }}
+{% endif %}
     }
 }
 
@@ -230,6 +217,30 @@
 #     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
 #     permissions_policy: "camera=(), microphone=(), geolocation=()"
 #
+{# Inner lines of reverse_proxy, shared by the three upstream blocks below. #}
+{% macro rp_inner(ph) %}
+{% if ph.standard | default(false) %}
+header_up Host      {host}
+header_up X-Real-IP {{ ph.real_ip | default('{remote_host}') }}
+header_up X-Request-ID {http.request.uuid}
+{% if ph.forwarded_for is defined %}
+header_up X-Forwarded-For {{ ph.forwarded_for }}
+header_up X-Forwarded-Proto {scheme}
+{% endif %}
+{% endif %}
+header_down -Server
+header_down -X-Powered-By
+{% if ph.dial_timeout is defined or ph.response_header_timeout is defined %}
+transport http {
+{% if ph.dial_timeout is defined %}
+    dial_timeout {{ ph.dial_timeout }}
+{% endif %}
+{% if ph.response_header_timeout is defined %}
+    response_header_timeout {{ ph.response_header_timeout }}
+{% endif %}
+}
+{% endif %}
+{% endmacro %}
 {% for svc in ingress_services %}
 {% if svc.target_group is defined %}
 {% set _tg = [svc.target_group] if svc.target_group is string else svc.target_group %}
@@ -238,6 +249,29 @@
 {% set _waf_mode = svc.waf_mode | default(waf_mode_default) %}
 {% set _ui_managed = svc.ui_managed | default(false) %}
 {% set _slug = svc.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') %}
+{% set _waf_snippet = 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' %}
+{% if svc.waf_extra_directives is defined and svc.waf_extra_directives | length > 0 %}
+{% set _waf_snippet = 'waf_' ~ _slug %}
+# Site WAF: baseline plus {{ svc.domain }} directives (mode: {{ _waf_mode }}).
+({{ _waf_snippet }}) {
+    coraza_waf {
+        directives `
+            Include /etc/caddy/coraza.conf
+            Include /etc/caddy/owasp-crs/crs-setup.conf
+            Include /etc/caddy/owasp-crs/rules/*.conf
+            SecRuleEngine {{ 'On' if _waf_mode == 'enforcement' else 'DetectionOnly' }}
+            SecAuditEngine RelevantOnly
+            SecAuditLog /data/logs/coraza-audit.log
+            SecAuditLogFormat JSON
+            SecAuditLogParts ABDFHKZ
+            {% for directive in svc.waf_extra_directives %}
+            {{ directive }}
+            {% endfor %}
+        `
+    }
+}
+
+{% endif %}
 {{ svc.domain }} {
     {% set _profile = ingress_security_profiles[svc.security_profile] %}
     {% if _profile.import_vpn_only | default(false) %}
@@ -248,17 +282,34 @@
     # Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
     log {
         output file /data/logs/access.log {
-            roll_size 30MiB
-            roll_keep 5
-            roll_keep_for 720h
+            roll_size {{ caddy_access_log_roll_size }}
+            roll_keep {{ caddy_access_log_roll_keep }}
+            roll_keep_for {{ caddy_access_log_roll_keep_for }}
         }
         format json
     }
 
     import perimeter_hardening
 
-    {% if _profile.rate_limit | default(100) > 0 %}
+    {% if svc.rate_limit is defined %}
+    rate_limit {
+        zone {{ svc.rate_limit.zone }} {
+            key {{ svc.rate_limit.key | default('{client_ip}') }}
+            events {{ svc.rate_limit.events }}
+            window {{ svc.rate_limit.window | default('1m') }}
+        }
+    }
+    {% elif _profile.rate_limit | default(100) > 0 %}
     import rate_limiting
+    {% endif %}
+
+    {% if svc.encode is defined and svc.encode | length > 0 %}
+    encode {{ svc.encode | join(' ') }}
+    {% endif %}
+    {% if svc.max_body_size is defined %}
+    request_body {
+        max_size {{ svc.max_body_size }}
+    }
     {% endif %}
 
     {% if _ui_managed %}
@@ -276,41 +327,23 @@
     }
     handle @ws {
         reverse_proxy {{ svc.upstream }} {
-            {% if ph.standard | default(false) %}
-            header_up Host      {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Request-ID {http.request.uuid}
-            {% endif %}
-            header_down -Server
-            header_down -X-Powered-By
+{{ rp_inner(ph) | indent(12, true) }}
         }
     }
     handle {
         {% if not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' }}
+        import {{ _waf_snippet }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {
-            {% if ph.standard | default(false) %}
-            header_up Host      {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Request-ID {http.request.uuid}
-            {% endif %}
-            header_down -Server
-            header_down -X-Powered-By
+{{ rp_inner(ph) | indent(12, true) }}
         }
     }
     {% else %}
     {% if not _ui_managed and _profile.import_waf | default(false) %}
-    import {{ 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' }}
+    import {{ _waf_snippet }}
     {% endif %}
     reverse_proxy {{ svc.upstream }} {
-        {% if ph.standard | default(false) %}
-        header_up Host      {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Request-ID {http.request.uuid}
-        {% endif %}
-        header_down -Server
-        header_down -X-Powered-By
+{{ rp_inner(ph) | indent(8, true) }}
     }
     {% endif %}
 
@@ -331,7 +364,7 @@
         X-Content-Type-Options      "nosniff"
         X-Frame-Options             "{{ svc.x_frame_options | default('DENY') }}"
         {% if svc.referrer_policy is defined and svc.referrer_policy | length > 0 %}
-        Referrer-Policy             "{{ svc.referrer_policy }}"
+        {{ '?' if svc.referrer_policy_if_missing | default(false) else '' }}Referrer-Policy             "{{ svc.referrer_policy }}"
         {% endif %}
         {% if svc.csp is defined and svc.csp | length > 0 %}
         Content-Security-Policy     "{{ svc.csp }}"
@@ -339,6 +372,12 @@
         {% if svc.permissions_policy is defined and svc.permissions_policy | length > 0 %}
         Permissions-Policy          "{{ svc.permissions_policy }}"
         {% endif %}
+        {% for name, value in (svc.extra_headers | default({})).items() %}
+        {{ name }} "{{ value }}"
+        {% endfor %}
+        {% for name in svc.remove_headers | default([]) %}
+        -{{ name }}
+        {% endfor %}
         -Server
     }
 }

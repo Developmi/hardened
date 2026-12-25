@@ -1,0 +1,444 @@
+# Caddyfile.j2 - L4_networking/caddy role (Single Source of Truth)
+# Rendered from inventory/group_vars/all/ingress.yml, filtered per-node via target_group ∩ group_names.
+#
+# VARIABLE OWNERSHIP (four layers - NEVER mix):
+#   Layer 1 | SOPS (secrets.sops.yml)      → certs (privkeys), API keys, UI tokens
+#   Layer 2 | Ingress (ingress.yml)        → domains, upstreams, routes, security profiles
+#   Layer 3 | inventory (hosts.ini)       → caddy_node_id, waf_mode_default (per host)
+#   Layer 4 | group_vars (brain|muscle)   → caddy_type, caddy_admin_enabled (group defaults)
+#
+# L4-NETWORKING / EDGE (SDD l4-networking-edge):
+#   Per-client cert path: /etc/caddy/certs/<client>/fullchain.pem
+#   ADR-04 - Hot-reload via docker exec caddy reload (no connection drops)
+#   ADR-05 - Per-service WAF mode via waf_mode (enforcement | detection_only)
+#   SC-7   | Per-service security headers in site blocks.
+#   SC-8   | TLS 1.2/1.3 enforced; HTTP→HTTPS redirect; Cloudflare Origin Pull supported.
+#   AU-12  | D6 log pipeline: access + runtime + Coraza audit logs as FILES in
+#           | /data/logs (single writer per stream, native rotation).
+#           | Consumers: CrowdSec (access.log) + promtail → Loki (all three).
+#           | SI-4   | OWASP CRS via Coraza WAF; per-service enforcement mode (waf_mode).
+#   AC-3   | Admin API off by default; when the caddy-waf-ui is deployed it must
+#           | be enabled with origins allow-list + container-network binding (M1, §6).
+#
+# ROUTING: for-loop iterates ingress_services, skipping entries whose target_group
+# does not intersect with the current node's group_names OR match caddy_node_id.
+# target_group examples: "muscle" | "brain" | "muscle-1" | ["muscle-1", "brain-1"]
+#
+# UI-MANAGED SITES (caddy-waf-ui contract, D2):
+#   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),
+#                           NEVER import waf nor route /waf* (double coraza_waf breaks reload).
+#   svc.ui_managed: false → current behavior (import waf + route /waf* per waf_mode).
+#   Slug = DomainSlug contract: lowercase; '.'→'_'; '*'→'wildcard'; '?'→'qmark'; '-'→'_'.
+#   The role pre-creates placeholders /etc/caddy/ui-managed/{ip-rules,waf,exclusions}-{slug}.conf
+#   (waf placeholder = baseline DetectionOnly, NEVER empty; missing file = Caddy hard-fail).
+#   After the first UI write the files are UI-owned — the role never overwrites them.
+#
+# WAF MODE (ADR-05):
+#   waf_mode_default - fallback for services without explicit waf_mode
+#   svc.waf_mode     - per-service override (enforcement | detection_only)
+#
+# WEBSOCKET: when proxy_headers.websocket=true, a @ws matcher bypasses Coraza
+# (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
+{
+# M1 (caddy-waf-ui contract) | Admin API on the container network only:
+#   - binds 0.0.0.0:2019 INSIDE the container so the UI (caddy-waf:2019)
+#     and VictoriaMetrics scraping can reach it over the internal network;
+#   - NEVER published to the host (compose publishes only 80/443);
+#   - origins allow-list permits headerless machine clients (the UI's Go HTTP
+#     client sends no Origin/Referer headers) while rejecting cross-origin
+#     browser requests; enforce_origin is intentionally NOT used because
+#     Caddy v2.11.4 rejects headerless requests under enforce_origin, which
+#     would break UI hot-reload (POST /load always 403s);
+#   - the Host/DNS-rebinding check is DISABLED on the wildcard 0.0.0.0:2019
+#     binding (Caddy enforceHost = !isWildcardInterface()); residual browser
+#     protection comes from Sec-Fetch-Mode triggering the origin check;
+#   - mTLS (identity + client certs) is the contract §6 target state.
+admin 0.0.0.0:2019 {
+origins http://caddy-waf:2019 http://localhost:2019
+}
+email user@example.com
+order coraza_waf first
+order rate_limit before basicauth
+# Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
+metrics
+# AU-12 (D6) | Runtime/global log → FILE (Caddy internal events, NOT access logs).
+# Contract §7: single writer per stream; promtail scrapes /data/logs/caddy.log.
+# Native rotation: roll at 30MiB, keep 5 files, max 720h (30 days) per file.
+log {
+output file /data/logs/caddy.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+# Cloudflare real IP restoration (trusted_proxies)
+servers {
+trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+}
+}
+# SC-8 | HTTP → HTTPS redirect
+# D6: no access log here — redirects are logged at the target :443 site (avoids
+# duplicate lines for the same request in CrowdSec/promtail).
+:80 {
+redir https://{host}{uri} permanent
+}
+# Health check (Docker) — no access log (probe noise)
+:2020 {
+respond "OK" 200
+}
+# ── WAF snippets (Coraza + OWASP CRS) ──────────────────────────────────
+# Global service protection with Coraza WAF & OWASP CRS.
+# Config and CRS rules baked into caddy-waf image at /etc/caddy/.
+(waf_enforcement) {
+coraza_waf {
+directives `
+Include /etc/caddy/coraza.conf
+Include /etc/caddy/owasp-crs/crs-setup.conf
+Include /etc/caddy/owasp-crs/rules/*.conf
+SecRuleEngine On
+SecAuditEngine RelevantOnly
+SecAuditLog /data/logs/coraza-audit.log
+SecAuditLogFormat JSON
+SecAuditLogParts ABDFHKZ
+`
+}
+}
+(waf_detection) {
+coraza_waf {
+directives `
+Include /etc/caddy/coraza.conf
+Include /etc/caddy/owasp-crs/crs-setup.conf
+Include /etc/caddy/owasp-crs/rules/*.conf
+SecRuleEngine DetectionOnly
+SecAuditEngine RelevantOnly
+SecAuditLog /data/logs/coraza-audit.log
+SecAuditLogFormat JSON
+SecAuditLogParts ABDFHKZ
+`
+}
+}
+(waf) {
+coraza_waf {
+directives `
+Include /etc/caddy/coraza.conf
+Include /etc/caddy/owasp-crs/crs-setup.conf
+Include /etc/caddy/owasp-crs/rules/*.conf
+SecRuleEngine DetectionOnly
+SecAuditEngine RelevantOnly
+SecAuditLog /data/logs/coraza-audit.log
+SecAuditLogFormat JSON
+SecAuditLogParts ABDFHKZ
+`
+}
+}
+# ── Reusable Security Headers Snippet ─────────────────────────────────
+(security_headers) {
+header {
+# Information disclosure suppression
+-Server
+-X-Powered-By
+-X-AspNet-Version
+# HTTP Security Headers
+Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options "nosniff"
+X-Frame-Options "DENY"
+Referrer-Policy "strict-origin-when-cross-origin"
+Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+X-Permitted-Cross-Domain-Policies "none"
+# Content Security Policy (OWASP secure baseline - adapt for application-specific assets)
+Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';"
+}
+}
+# ── Reusable Rate Limiting Snippet (caddy-ratelimit) ───────────────────
+(rate_limiting) {
+rate_limit {
+zone default {
+key {remote_host}
+events 100
+window 1m
+}
+}
+}
+# ── Perimeter Hardening (Sensitive Paths) ─────────────────────────────
+(perimeter_hardening) {
+@sensitive_paths {
+path /.git* /.env* /.aws* /.docker* *.sql *.htpasswd *.bak *.conf
+}
+respond @sensitive_paths "Forbidden" 403
+}
+# ── Private Mesh VPN restriction ──────────────────────────────────────
+(vpn_only) {
+@denied_vpn {
+not remote_ip 100.64.0.0/10 127.0.0.1/8 ::1
+}
+abort @denied_vpn
+}
+# ── Dynamic application routes (client-scoped cert paths) ─────
+#
+# Example ingress_services entry in group_vars/all/ingress.yml:
+#
+#   - name: my-app
+#     domain: app.example.com
+#     upstream: my-app-container:8080
+#     target_group: muscle
+#     security_profile: public_waf
+#     client: "client_example"           # required: drives cert path + routing (see secrets.yml.example)
+#     tls_client_auth: cloudflare        # optional, enables Origin Pull
+#     waf_mode: enforcement              # optional, overrides waf_mode_default
+#     proxy_headers:
+#       standard: false                  # forward Host + X-Real-IP to backend
+#       websocket: false                 # bypass Coraza for WS upgrades
+#     x_frame_options: DENY
+#     referrer_policy: strict-origin-when-cross-origin
+#     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
+#     permissions_policy: "camera=(), microphone=(), geolocation=()"
+#
+test.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+api.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+# D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
+# blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+import /etc/caddy/ui-managed/ip-rules-api_example_com.conf
+import /etc/caddy/ui-managed/waf-api_example_com.conf
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+*.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+# D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
+# blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+import /etc/caddy/ui-managed/ip-rules-wildcard_example_com.conf
+import /etc/caddy/ui-managed/waf-wildcard_example_com.conf
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+plain.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+import waf
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+std.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+reverse_proxy 127.0.0.1:8080 {
+header_up Host      {host}
+header_up X-Real-IP {remote_host}
+header_up X-Request-ID {http.request.uuid}
+header_down -Server
+header_down -X-Powered-By
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+wsstd.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+# WebSocket bypass - Coraza doesn't support WS upgrades
+@ws {
+header Connection *Upgrade*
+header Upgrade    websocket
+}
+handle @ws {
+reverse_proxy 127.0.0.1:8080 {
+header_up Host      {host}
+header_up X-Real-IP {remote_host}
+header_up X-Request-ID {http.request.uuid}
+header_down -Server
+header_down -X-Powered-By
+}
+}
+handle {
+reverse_proxy 127.0.0.1:8080 {
+header_up Host      {host}
+header_up X-Real-IP {remote_host}
+header_up X-Request-ID {http.request.uuid}
+header_down -Server
+header_down -X-Powered-By
+}
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
+ws.example.com {
+# AU-12 (D6) | Access log → FILE, shared single writer across sites.
+# Contract §7: consumers = CrowdSec acquisition (type: caddy) + promtail → Loki.
+log {
+output file /data/logs/access.log {
+roll_size 30MiB
+roll_keep 5
+roll_keep_for 720h
+}
+format json
+}
+import perimeter_hardening
+import rate_limiting
+# WebSocket bypass - Coraza doesn't support WS upgrades
+@ws {
+header Connection *Upgrade*
+header Upgrade    websocket
+}
+handle @ws {
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+}
+handle {
+import waf
+reverse_proxy 127.0.0.1:8080 {
+header_down -Server
+header_down -X-Powered-By
+}
+}
+# SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
+tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
+protocols tls1.2 tls1.3
+}
+# SC-7 / SC-23 | Per-service security headers
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+}
