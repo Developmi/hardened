@@ -796,6 +796,7 @@
         that:
           - "'memory: \"2G\"' in edge_compose"
           - "'memory: \"1G\"' not in edge_compose"
+          - "'cpus: \"1.0\"' in edge_compose"
 
     - name: "THEN: Coraza audit log rotates for 90 days without moving the file"
       ansible.builtin.assert:

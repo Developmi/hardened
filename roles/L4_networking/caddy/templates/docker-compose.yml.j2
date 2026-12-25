@@ -43,6 +43,9 @@ services:
       resources:
         limits:
           memory: "{{ caddy_memory_limit }}"
+{% if caddy_cpu_limit | default() | string | length > 0 %}
+          cpus: "{{ caddy_cpu_limit }}"
+{% endif %}
         reservations:
           memory: "512M"
     # CADDYFILE_SHA256 is a content fingerprint of the host Caddyfile. Bind

@@ -21,6 +21,7 @@ deployed_apps: []
 # caddy_access_log_roll_size: 100MiB
 # caddy_access_log_roll_keep: 30
 # caddy_access_log_roll_keep_for: 2160h         # 90 days
+# caddy_cpu_limit: "1.0"                       # empty = unlimited
 # caddy_memory_limit: 1G                       # Coraza keeps request bodies in RAM
 # caddy_audit_log_retention_days: 90            # 0 = leave the Coraza audit log alone
 

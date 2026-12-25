@@ -17,7 +17,7 @@ status: active
 - L4 edge options, all off by default so existing hosts render the same Caddyfile (apart from the fix below): `caddy_client_ip_headers` (for example `CF-Connecting-IP`), `caddy_trusted_proxies` (Cloudflare IPv4 and IPv6), `caddy_access_log_roll_size`, `caddy_access_log_roll_keep` and `caddy_access_log_roll_keep_for`, `caddy_external_networks` and `caddy_audit_log_retention_days`.
 - Per-site options in `ingress_services`: `rate_limit` (own zone, `{client_ip}` key), `encode`, `max_body_size`, `waf_extra_directives` (the site gets its own WAF snippet), `referrer_policy_if_missing`, `extra_headers`, `remove_headers` and, under `proxy_headers`, `real_ip`, `forwarded_for`, `dial_timeout` and `response_header_timeout`. See `ingress.yml.example`.
 - The edge refuses to deploy, before touching the running container, when a network listed in `caddy_external_networks` does not exist. The role never creates those networks: the app that owns them sets their subnet and bridge name.
-- `caddy_memory_limit` (default `1G`, the previous fixed value) sets the edge container memory limit per host. Coraza buffers request bodies in RAM, so raise it where `SecRequestBodyLimit` allows large uploads.
+- `caddy_memory_limit` (default `1G`, the previous fixed value) and `caddy_cpu_limit` (default empty, unlimited) set the edge container limits per host. Coraza buffers request bodies in RAM, so raise it where `SecRequestBodyLimit` allows large uploads.
 - `caddy_audit_log_retention_days` installs a logrotate rule (copytruncate) for the Coraza audit log, which Caddy cannot rotate.
 
 ### Fixed

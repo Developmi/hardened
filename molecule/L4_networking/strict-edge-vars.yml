@@ -13,6 +13,7 @@ external_networks:
   - app_edge
 audit_log_retention_days: 90
 memory_limit: 2G
+cpu_limit: "1.0"
 services:
   - name: strict-edge
     domain: strict.example.net

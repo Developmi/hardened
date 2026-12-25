@@ -103,6 +103,7 @@
         caddy_external_networks: "{{ strict_edge.external_networks }}"
         caddy_audit_log_retention_days: "{{ strict_edge.audit_log_retention_days }}"
         caddy_memory_limit: "{{ strict_edge.memory_limit }}"
+        caddy_cpu_limit: "{{ strict_edge.cpu_limit }}"
 
     - name: Post | Render Caddyfile.j2 with the strict edge fixture
       ansible.builtin.template:
