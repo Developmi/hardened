@@ -10,6 +10,16 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.3] - 2026-12-25
+
+### Fixed
+
+- The Docker address pool was `172.80.0.0/16`, a public range, so containers on networks created from it were not matched by the nftables rules that let containers reach the host (`docker_to_host_tcp_ports`, ICMP, exporter scraping), which only accept `172.16.0.0/12`. The pool is now `docker_address_pool_base` (default `172.26.0.0/16`, `/24` per network) and `make check-docker-pool` (part of `make lint`) fails when it leaves `172.16.0.0/12`.
+
+### Upgrade notes
+
+- Existing Docker networks keep their current subnet; only networks created after the change use the new pool. Changing `default-address-pools` restarts the Docker daemon, and Docker documents that live-restore may not keep containers running when daemon-level options such as bridge addresses change, so apply it in a maintenance window or keep the old value on a running host with `docker_address_pool_base` in its `host_vars`.
+
 ## [9.0.2] - 2026-12-25
 
 ### Fixed
