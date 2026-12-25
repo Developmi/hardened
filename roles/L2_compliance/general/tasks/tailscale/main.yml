@@ -341,21 +341,8 @@
           {{ tailscaled_journal_debug.stdout | default('N/A') }}
       tags: [l2-compliance, tailscale]
 
-- name: Collect current Tailscale status JSON  # noqa: command-instead-of-module
-  ansible.builtin.command:
-    argv:
-      - tailscale
-      - status
-      - --json
-  register: tailscale_status_json
-  changed_when: false
-  failed_when: tailscale_status_json.rc != 0
-  tags: [l2-compliance, tailscale]
-
-- name: Parse currently advertised Tailscale tags
-  ansible.builtin.set_fact:
-    tailscale_current_tags: "{{ (tailscale_status_json.stdout | default('{}') | from_json).Self.Tags | default([]) }}"
-  tags: [l2-compliance, tailscale]
+- name: Read the currently advertised Tailscale tags
+  ansible.builtin.import_tasks: current_tags.yml
 
 - name: Ensure Tailscale advertised tags match ACL selectors  # noqa: command-instead-of-module
   ansible.builtin.command:

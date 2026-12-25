@@ -94,6 +94,23 @@ ingress_services:
     upstream: 127.0.0.1:8080
     security_profile: waf
     target_group: brain
+  - name: std-contract
+    client: testclient
+    domain: std.example.com
+    upstream: 127.0.0.1:8080
+    security_profile: default
+    target_group: brain
+    proxy_headers:
+      standard: true
+  - name: ws-std-contract
+    client: testclient
+    domain: wsstd.example.com
+    upstream: 127.0.0.1:8080
+    security_profile: default
+    target_group: brain
+    proxy_headers:
+      standard: true
+      websocket: true
   - name: ws-contract
     client: testclient
     domain: ws.example.com

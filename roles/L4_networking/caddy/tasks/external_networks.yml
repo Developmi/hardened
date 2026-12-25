@@ -1,0 +1,26 @@
+---
+# Preflight | Docker networks owned by another stack (an app) that the edge
+# container joins. The role never creates them: the app's compose owns their
+# subnet and bridge name, and a network created here would clash with it. Runs
+# before anything touches the running edge, so a missing network leaves it as is.
+- name: Preflight | Inspect the external Docker networks
+  ansible.builtin.command: "docker network inspect {{ item }}"
+  loop: "{{ caddy_external_networks | default([]) }}"
+  register: _caddy_external_networks_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [l4-networking, caddy]
+
+- name: Preflight | Stop when an external network is missing
+  ansible.builtin.assert:
+    that:
+      - _caddy_external_networks_check.results | rejectattr('rc', 'equalto', 0) | list | length == 0
+    fail_msg: >-
+      Docker network(s) must exist before the edge deploys, and this role never
+      creates them: start the stack that owns them first (docker compose up -d
+      in the app), then rerun. Missing: {{
+        _caddy_external_networks_check.results | rejectattr('rc', 'equalto', 0)
+        | map(attribute='item') | join(', ') }}. The running edge was not touched.
+    quiet: true
+  tags: [l4-networking, caddy]

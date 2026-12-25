@@ -663,3 +663,234 @@
               - "Garbage config rejected: {{ _garbage_config_result.status }}"
               - "Corrupt overlay rollback: {{ _corrupt_overlay_result.status | default('skipped') }}"
               - "========================================="
+
+# ==============================================================================
+# Edge contract: default output pinned, strict profile options, preflight
+# ==============================================================================
+- name: Verify the edge contract (pinned default output and strict profile)
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    ingress_dir: /opt/user/apps/testing/ingress
+  tasks:
+    - name: "GIVEN: Slurp the default and strict renders"
+      ansible.builtin.slurp:
+        src: "{{ ingress_dir }}/{{ item }}"
+      loop:
+        - Caddyfile.contract
+        - Caddyfile.strict
+        - docker-compose.strict.yml
+        - coraza-audit.logrotate
+      register: edge_slurp
+
+    - name: "GIVEN: Decode the renders"
+      ansible.builtin.set_fact:
+        edge_default: "{{ edge_slurp.results[0].content | b64decode }}"
+        edge_strict: "{{ edge_slurp.results[1].content | b64decode }}"
+        edge_compose: "{{ edge_slurp.results[2].content | b64decode }}"
+        edge_logrotate: "{{ edge_slurp.results[3].content | b64decode }}"
+        edge_golden: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/golden/Caddyfile.brain') | trim }}"
+
+    # Whitespace is normalized on both sides: the deploy runs `caddy fmt`, so only
+    # the directives and their order are the contract.
+    - name: "THEN: The default (brain) Caddyfile only gained the Cloudflare IPv6 ranges"
+      ansible.builtin.assert:
+        that:
+          - (edge_default.split('\n') | map('trim') | reject('equalto', '') | join('\n')) == edge_golden
+        fail_msg: "SDD Failed: the default render drifted from golden/Caddyfile.brain"
+        success_msg: "Default render matches the pinned golden file"
+
+    - name: "THEN: Default render keeps {remote_host} and never uses {client_ip} or client_ip_headers"
+      ansible.builtin.assert:
+        that:
+          - "'{client_ip}' not in edge_default"
+          - "'client_ip_headers' not in edge_default"
+          - "'{remote_host}' in edge_default"
+
+    - name: "GIVEN: Cut the strict site block and the global block"
+      ansible.builtin.set_fact:
+        strict_site: "{{ edge_strict | regex_search('(?s)strict\\.example\\.net \\{.*?\\n\\}') }}"
+        strict_global: "{{ edge_strict | regex_search('(?s)\\A.*?\\n\\}\\n') }}"
+
+    # Caddy only reads the ranges when they follow `static` on the same line; a
+    # block form is accepted silently and trusts nothing.
+    - name: "THEN: Global block trusts Cloudflare IPv4 and IPv6 and reads CF-Connecting-IP"
+      ansible.builtin.assert:
+        that:
+          - "'trusted_proxies static 173.245.48.0/20 ' in strict_global"
+          - "'trusted_proxies static {' not in strict_global"
+          - "'2400:cb00::/32' in strict_global"
+          - "'2c0f:f248::/32' in strict_global"
+          - "'131.0.72.0/22' in strict_global"
+          - "'client_ip_headers CF-Connecting-IP' in strict_global"
+
+    - name: "THEN: Strict site keeps the secure baseline and adds its own limits"
+      ansible.builtin.assert:
+        that:
+          - "'import perimeter_hardening' in strict_site"
+          - "'import waf_strict_example_net' in strict_site"
+          - "'import rate_limiting' not in strict_site"
+          - "'zone strict {' in strict_site"
+          - "'key {client_ip}' in strict_site"
+          - "'events 120' in strict_site"
+          - "'encode zstd gzip' in strict_site"
+          - "'max_size 27MiB' in strict_site"
+          - "'client_auth {' in strict_site"
+          - "'protocols tls1.2 tls1.3' in strict_site"
+          - "'import waf\n' not in strict_site"
+
+    - name: "THEN: Strict site forwards the real client IP and never {remote_host}"
+      ansible.builtin.assert:
+        that:
+          - "'header_up X-Real-IP {client_ip}' in strict_site"
+          - "'header_up X-Forwarded-For {client_ip}' in strict_site"
+          - "'header_up X-Forwarded-Proto {scheme}' in strict_site"
+          - "'dial_timeout 5s' in strict_site"
+          - "'response_header_timeout 30s' in strict_site"
+          - "'{remote_host}' not in strict_site"
+
+    - name: "THEN: Strict site headers: conditional Referrer-Policy, extra and removed headers"
+      ansible.builtin.assert:
+        that:
+          - "'?Referrer-Policy' in strict_site"
+          - "'X-Frame-Options             \"DENY\"' in strict_site"
+          - "'geolocation=(self)' in strict_site"
+          - "'X-Permitted-Cross-Domain-Policies \"none\"' in strict_site"
+          - "'-X-AspNet-Version' in strict_site"
+          - "'-X-Powered-By' in strict_site"
+
+    - name: "THEN: Strict WAF snippet keeps DetectionOnly and carries the body limits"
+      ansible.builtin.assert:
+        that:
+          - "'(waf_strict_example_net) {' in edge_strict"
+          - "'SecRuleEngine DetectionOnly' in (edge_strict | regex_search('(?s)\\(waf_strict_example_net\\) \\{.*?\\n\\}'))"
+          - "'SecRequestBodyLimit 29360128' in edge_strict"
+          - "'SecRequestBodyNoFilesLimit 1048576' in edge_strict"
+          - "'SecRequestBodyAccess On' in edge_strict"
+
+    - name: "THEN: Access log retention follows the overrides, runtime log keeps its rotation"
+      ansible.builtin.assert:
+        that:
+          - "'roll_keep_for 2160h' in strict_site"
+          - "'roll_size 100MiB' in strict_site"
+          - "'roll_keep 30' in strict_site"
+          - "'roll_keep_for 720h' in edge_strict"
+
+    # Only the shared access-log rotation values differ between the two renders.
+    - name: "THEN: Pre-existing sites render the same in both (apart from log rotation)"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (edge_default | regex_search('(?s)plain\\.example\\.com \\{.*?\\n\\}') | regex_replace('roll_[a-z_]+ \\S+', ''))
+            == (edge_strict | regex_search('(?s)plain\\.example\\.com \\{.*?\\n\\}') | regex_replace('roll_[a-z_]+ \\S+', ''))
+
+    - name: "GIVEN: Cut the guarded site block"
+      ansible.builtin.set_fact:
+        guard_site: "{{ edge_strict | regex_search('(?s)guard\\.example\\.net \\{.*?\\n\\}') }}"
+
+    # Everything that must run before the WAF reads a body lives in one route,
+    # so the global directive order stays untouched.
+    - name: "THEN: Body guard runs rate limit, perimeter, 415 and body limits before the WAF, inside one route"
+      ansible.builtin.assert:
+        that:
+          - "guard_site.count('route {') == 1"
+          - "guard_site.count('import perimeter_hardening') == 1"
+          - "guard_site.count('request_body') == 2"
+          - "guard_site.index('route {') < guard_site.index('zone guard {')"
+          - "guard_site.index('zone guard {') < guard_site.index('import perimeter_hardening')"
+          - "guard_site.index('import perimeter_hardening') < guard_site.index('respond @unexpected_body \"Unsupported Media Type\" 415')"
+          - "guard_site.index('respond @unexpected_body') < guard_site.index('request_body @small_body')"
+          - "guard_site.index('request_body @small_body') < guard_site.index('import waf_guard_example_net')"
+          - "guard_site.index('import waf_guard_example_net') < guard_site.index('reverse_proxy')"
+          - "'method POST PUT PATCH' in guard_site"
+          - "'(multipart/form-data|application/x-www-form-urlencoded)' in guard_site"
+          - "'max_size 256KiB' in guard_site"
+          - "'max_size 27MiB' in guard_site"
+          - "\"{path}.startsWith('/panel/animales/')\" in guard_site"
+          - "\"{path} == '/panel/animales'\" in guard_site"
+          - "\"{path} == '/panel/perfil'\" in guard_site"
+          - "'import rate_limiting' not in guard_site"
+
+    # A top-level route sorts after `handle`, so with WebSockets on the guard
+    # has to live inside the terminal handle block or it would never run.
+    - name: "GIVEN: Cut the guarded WebSocket site block"
+      ansible.builtin.set_fact:
+        guard_ws_site: "{{ edge_strict | regex_search('(?s)guardws\\.example\\.net \\{.*?\\n\\}') }}"
+
+    - name: "THEN: With WebSockets the body guard runs inside the terminal handle, before the proxy"
+      ansible.builtin.assert:
+        that:
+          - "guard_ws_site.count('route {') == 1"
+          - "guard_ws_site.count('import perimeter_hardening') == 1"
+          - "guard_ws_site.index('handle @ws') < guard_ws_site.index('handle {')"
+          - "guard_ws_site.index('handle {') < guard_ws_site.index('route {')"
+          - "guard_ws_site.index('route {') < guard_ws_site.index('import waf_guardws_example_net')"
+          - "guard_ws_site.index('import waf_guardws_example_net') < guard_ws_site.rindex('reverse_proxy')"
+          - "guard_ws_site.count('import waf_guardws_example_net') == 1"
+          - "guard_ws_site.count('request_body') == 2"
+
+    - name: "THEN: Compose joins the external app network on caddy only"
+      ansible.builtin.assert:
+        that:
+          - "'- app_edge' in edge_compose.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
+          - "'app_edge:\n    external: true' in edge_compose"
+
+    - name: "THEN: Edge memory limit follows the host override and defaults to 1G"
+      ansible.builtin.assert:
+        that:
+          - "'memory: \"2G\"' in edge_compose"
+          - "'memory: \"1G\"' not in edge_compose"
+          - "'cpus: \"1.0\"' in edge_compose"
+
+    - name: "THEN: Coraza audit log rotates for 90 days without moving the file"
+      ansible.builtin.assert:
+        that:
+          - "'coraza-audit.log {' in edge_logrotate"
+          - "'rotate 90' in edge_logrotate"
+          - "'maxage 90' in edge_logrotate"
+          - "'copytruncate' in edge_logrotate"
+
+    # --- external network preflight (docker stubbed: no daemon needed) ---------
+    - name: "GIVEN: A docker stub that knows only the network app_edge"
+      ansible.builtin.copy:
+        dest: /usr/local/bin/docker
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          [ "$1 $2" = "network inspect" ] && [ "$3" = "app_edge" ]
+      register: docker_stub
+
+    - name: "THEN: Preflight passes when every external network exists"
+      ansible.builtin.include_tasks: ../../roles/L4_networking/caddy/tasks/external_networks.yml
+      vars:
+        caddy_external_networks: [app_edge]
+
+    - name: "THEN: Preflight stops with an actionable message when a network is missing"
+      block:
+        - name: Run the preflight with a missing network
+          ansible.builtin.include_tasks: ../../roles/L4_networking/caddy/tasks/external_networks.yml
+          vars:
+            caddy_external_networks: [app_edge, ghost_net]
+        - name: Fail if the preflight did not stop
+          ansible.builtin.fail:
+            msg: "SDD Failed: the preflight accepted a missing network"
+      rescue:
+        - name: Assert the failure names the missing network and how to fix it
+          ansible.builtin.assert:
+            that:
+              - "'ghost_net' in ansible_failed_result.msg"
+              - "'app_edge' not in ansible_failed_result.msg.split('Missing:')[1]"
+              - "'before the edge' in ansible_failed_result.msg"
+            fail_msg: "{{ ansible_failed_result.msg | default('no failure message') }}"
+
+    - name: "THEN: Preflight is a no-op when no external network is declared"
+      ansible.builtin.include_tasks: ../../roles/L4_networking/caddy/tasks/external_networks.yml
+      vars:
+        caddy_external_networks: []
+
+    - name: "Cleanup | Remove the docker stub"
+      ansible.builtin.file:
+        path: /usr/local/bin/docker
+        state: absent
+      when: docker_stub is changed

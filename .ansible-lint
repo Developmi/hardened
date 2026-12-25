@@ -14,6 +14,7 @@ exclude_paths:
   - inventory/group_vars/all/managers/portainer.sops.yml
   # Molecule fixtures that are vars files, not playbooks
   - molecule/*/vars.yml
+  - molecule/L4_networking/strict-edge-vars.yml
   - molecule/L4_networking/.env.yml
 
 # Project-policy exclusions (documented, intentional deviations)

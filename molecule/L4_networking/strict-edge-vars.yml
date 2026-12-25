@@ -1,0 +1,96 @@
+---
+# Fixture for the strict edge profile: Cloudflare client IP, per-site limits and
+# WAF directives, 90-day access logs and an app-owned external network. Applied
+# on top of vars.yml by converge.yml; the default fixture keeps pinning the
+# unchanged brain output (golden/Caddyfile.brain).
+client_ip_headers:
+  - CF-Connecting-IP
+access_log:
+  roll_size: 100MiB
+  roll_keep: 30
+  roll_keep_for: 2160h
+external_networks:
+  - app_edge
+audit_log_retention_days: 90
+memory_limit: 2G
+cpu_limit: "1.0"
+services:
+  - name: strict-edge
+    domain: strict.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    tls_client_auth: cloudflare
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyAccess On
+      - SecRequestBodyLimit 29360128
+      - SecRequestBodyNoFilesLimit 1048576
+    rate_limit:
+      zone: strict
+      key: "{client_ip}"
+      events: 120
+      window: 1m
+    encode:
+      - zstd
+      - gzip
+    max_body_size: 27MiB
+    proxy_headers:
+      standard: true
+      real_ip: "{client_ip}"
+      forwarded_for: "{client_ip}"
+      dial_timeout: 5s
+      response_header_timeout: 30s
+    x_frame_options: DENY
+    referrer_policy: strict-origin-when-cross-origin
+    referrer_policy_if_missing: true
+    permissions_policy: "camera=(), microphone=(), geolocation=(self), payment=()"
+    csp: "default-src 'self'; object-src 'none'; frame-ancestors 'none';"
+    remove_headers:
+      - X-Powered-By
+      - X-AspNet-Version
+    extra_headers:
+      X-Permitted-Cross-Domain-Policies: "none"
+  - name: guard-edge
+    domain: guard.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyLimit 29360128
+    rate_limit:
+      zone: guard
+      key: "{client_ip}"
+      events: 120
+      window: 1m
+    body_guard:
+      content_types:
+        - multipart/form-data
+        - application/x-www-form-urlencoded
+      max_size: 256KiB
+      large:
+        max_size: 27MiB
+        content_type: multipart/form-data
+        paths:
+          - /panel/animales
+          - /panel/animales/*
+          - /panel/perfil
+  - name: guard-ws
+    domain: guardws.example.net
+    upstream: app-web:8000
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    waf_mode: detection_only
+    waf_extra_directives:
+      - SecRequestBodyLimit 29360128
+    proxy_headers:
+      standard: true
+      websocket: true
+    body_guard:
+      content_types:
+        - multipart/form-data
+      max_size: 256KiB

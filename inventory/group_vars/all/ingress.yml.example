@@ -50,5 +50,27 @@ ingress_services:
     proxy_headers:
       standard: true                   # forward Host + X-Real-IP to the backend
       websocket: false                 # true = bypass WAF for WebSocket upgrades
+      # Optional, behind Cloudflare with caddy_client_ip_headers set on the host:
+      # real_ip: "{client_ip}"          # X-Real-IP value (default {remote_host})
+      # forwarded_for: "{client_ip}"    # adds X-Forwarded-For and X-Forwarded-Proto
+      # dial_timeout: 5s
+      # response_header_timeout: 30s
+    # Optional per-site options (every one keeps today's output when left out):
+    # ui_managed: false                  # false = WAF declared here, not by caddy-waf-ui
+    # waf_extra_directives:              # appended to this site's own WAF snippet
+    #   - SecRequestBodyLimit 29360128
+    # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}
+    # encode: [zstd, gzip]
+    # body_guard:                        # runs before the WAF reads any body, in one route
+    #   content_types: [multipart/form-data, application/x-www-form-urlencoded]  # others with a body get 415
+    #   max_size: 256KiB                 # default body limit
+    #   large:                           # bigger limit for one content type on some paths
+    #     max_size: 27MiB
+    #     content_type: multipart/form-data
+    #     paths: [/panel/uploads, /panel/uploads/*]   # "/*" also matches everything below
+    # max_body_size: 27MiB               # MiB, not MB: Caddy reads MB as 10^6 bytes
+    # referrer_policy_if_missing: true   # renders ?Referrer-Policy (the app's own header wins)
+    # extra_headers: {X-Permitted-Cross-Domain-Policies: "none"}
+    # remove_headers: [X-Powered-By, X-AspNet-Version]
     headers:
       X-Custom-Header: "PLACEHOLDER_HEADER_VALUE"

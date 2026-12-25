@@ -226,6 +226,31 @@
     access_time: preserve
   tags: [l4-networking, caddy, nist, au-12, si-4]
 
+- name: AU-12/SI-4 | Ensure logrotate is available for the Coraza audit log
+  ansible.builtin.apt:
+    name: logrotate
+    state: present
+  when: caddy_audit_log_retention_days | int > 0
+  tags: [l4-networking, caddy, nist, au-12, si-4]
+
+- name: AU-12/SI-4 | Rotate the Coraza audit log (Caddy cannot rotate it)
+  ansible.builtin.template:
+    src: coraza-audit-logrotate.j2
+    dest: /etc/logrotate.d/caddy-coraza-audit
+    mode: "0644"
+    owner: root
+    group: root
+    validate: "logrotate --debug %s"
+  when: caddy_audit_log_retention_days | int > 0
+  tags: [l4-networking, caddy, nist, au-12, si-4]
+
+- name: AU-12/SI-4 | Drop the Coraza audit log rotation when retention is not managed
+  ansible.builtin.file:
+    path: /etc/logrotate.d/caddy-coraza-audit
+    state: absent
+  when: caddy_audit_log_retention_days | int == 0
+  tags: [l4-networking, caddy, nist, au-12, si-4]
+
 - name: AU-12/SI-4 | Ensure Caddy runtime log file exists and is writable (D6)
   ansible.builtin.file:
     path: "{{ app_base_dir }}/ingress/caddy-data/logs/caddy.log"
@@ -354,6 +379,9 @@
   when: not _molecule_testing | default(false)
   tags: [l4-networking, caddy]
   block:
+    - name: Preflight | Extra external networks must exist before the edge is touched
+      ansible.builtin.include_tasks: external_networks.yml
+
     - name: Ensure {{ shared_network_name }} Docker network exists
       community.docker.docker_network:
         name: "{{ shared_network_name }}"

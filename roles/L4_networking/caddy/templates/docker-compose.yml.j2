@@ -14,6 +14,9 @@ services:
     networks:
       - {{ shared_network_name }}
       - {{ caddy_admin_network_name }}
+{% for net in caddy_external_networks | default([]) %}
+      - {{ net }}
+{% endfor %}
     volumes:
       - {{ app_base_dir }}/ingress/caddy-data:/data
       - {{ app_base_dir }}/ingress/caddy-config:/config
@@ -39,7 +42,10 @@ services:
     deploy:
       resources:
         limits:
-          memory: "1G"
+          memory: "{{ caddy_memory_limit }}"
+{% if caddy_cpu_limit | default() | string | length > 0 %}
+          cpus: "{{ caddy_cpu_limit }}"
+{% endif %}
         reservations:
           memory: "512M"
     # CADDYFILE_SHA256 is a content fingerprint of the host Caddyfile. Bind
@@ -112,3 +118,7 @@ networks:
     external: true
   {{ caddy_admin_network_name }}:
     external: true
+{% for net in caddy_external_networks | default([]) %}
+  {{ net }}:
+    external: true
+{% endfor %}

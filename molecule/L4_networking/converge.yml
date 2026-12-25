@@ -84,6 +84,45 @@
         dest: "{{ app_base_dir }}/ingress/Caddyfile.contract"
         mode: "0644"
 
+    # ---------------------------------------------------------------------------
+    # Strict edge profile: same template, per-site options and global overrides.
+    # set_fact (not task vars) because include_vars outranks task-level vars.
+    # ---------------------------------------------------------------------------
+    - name: Post | Load the strict edge fixture
+      ansible.builtin.include_vars:
+        file: strict-edge-vars.yml
+        name: strict_edge
+
+    - name: Post | Apply the strict edge overrides
+      ansible.builtin.set_fact:
+        ingress_services: "{{ ingress_services + strict_edge.services }}"
+        caddy_client_ip_headers: "{{ strict_edge.client_ip_headers }}"
+        caddy_access_log_roll_size: "{{ strict_edge.access_log.roll_size }}"
+        caddy_access_log_roll_keep: "{{ strict_edge.access_log.roll_keep }}"
+        caddy_access_log_roll_keep_for: "{{ strict_edge.access_log.roll_keep_for }}"
+        caddy_external_networks: "{{ strict_edge.external_networks }}"
+        caddy_audit_log_retention_days: "{{ strict_edge.audit_log_retention_days }}"
+        caddy_memory_limit: "{{ strict_edge.memory_limit }}"
+        caddy_cpu_limit: "{{ strict_edge.cpu_limit }}"
+
+    - name: Post | Render Caddyfile.j2 with the strict edge fixture
+      ansible.builtin.template:
+        src: ../../roles/L4_networking/caddy/templates/Caddyfile.j2
+        dest: "{{ app_base_dir }}/ingress/Caddyfile.strict"
+        mode: "0644"
+
+    - name: Post | Render docker-compose.yml.j2 with the strict edge fixture
+      ansible.builtin.template:
+        src: ../../roles/L4_networking/caddy/templates/docker-compose.yml.j2
+        dest: "{{ app_base_dir }}/ingress/docker-compose.strict.yml"
+        mode: "0644"
+
+    - name: Post | Render the Coraza audit log rotation for the strict edge fixture
+      ansible.builtin.template:
+        src: ../../roles/L4_networking/caddy/templates/coraza-audit-logrotate.j2
+        dest: "{{ app_base_dir }}/ingress/coraza-audit.logrotate"
+        mode: "0644"
+
     - name: Post | Verify Caddy system user exists
       ansible.builtin.getent:
         database: passwd
