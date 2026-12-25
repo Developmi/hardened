@@ -29,3 +29,21 @@
           - blacklist_file.content | b64decode is search('blacklist cramfs')
         fail_msg: "SDD Failed (NIST CM-7): cramfs not found in kernel module blacklist."
         success_msg: "cramfs is blacklisted in kernel module blacklist."
+
+    # ── Supported releases must have a Docker Engine pin (L6 requires one) ───
+    - name: "GIVEN: Load the shared image and package pins"
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/all/images.yml"
+      delegate_to: localhost
+      run_once: true
+      become: false
+
+    - name: "THEN: Every supported Debian release has a Docker Engine pin"
+      ansible.builtin.assert:
+        that:
+          - docker_version_map['Debian']['bookworm'] is defined
+          - docker_version_map['Debian']['trixie'] is defined
+          - "'~debian.13~trixie' in docker_version_map['Debian']['trixie']"
+        fail_msg: "docker_version_map lacks a pin for a supported Debian release (L6 would abort)."
+        success_msg: "Docker Engine pins exist for bookworm and trixie."
+      run_once: true

@@ -140,3 +140,21 @@
           - "'22' not in _public_ports"
         fail_msg: "Unexpected public port(s) in nftables.conf: {{ _public_ports }}"
         success_msg: "Public exposure limited to the contract: {{ _public_ports }}"
+
+    # ── 5. Docker range and forwarding ───────────────────────────────────────
+    # Containers must not reach every host service just because they sit in
+    # the Docker address range, and the forward chain must not accept by default.
+    - name: "THEN: Isolate the input and forward chains of the rendered ruleset"
+      ansible.builtin.set_fact:
+        _nft_text: "{{ _nftables_conf_raw.content | b64decode }}"
+        _nft_forward: "{{ (_nftables_conf_raw.content | b64decode) | regex_search('chain forward \\{[^}]*\\}') }}"
+
+    - name: "ASSERT: No blanket accept for the Docker range and forward policy is drop"
+      ansible.builtin.assert:
+        that:
+          - "'ip saddr 172.16.0.0/12 accept' not in _nft_text"
+          - "'policy drop' in _nft_forward"
+          - "'ct state established,related accept' in _nft_forward"
+          - "'iifname' in _nft_forward and 'docker0' in _nft_forward"
+        fail_msg: "Docker range is still trusted wholesale, or forward is not default-drop."
+        success_msg: "Docker range is limited and forward is default-drop."

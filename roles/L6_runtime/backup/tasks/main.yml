@@ -7,6 +7,16 @@
 # (ENGINE-001): their task files and templates are gone, so only the two values
 # above are valid. Tags preserved for backward compatibility.
 
+# One restic version for the host binary and the container image (a skew means
+# repository format or feature differences between backup and restore paths).
+- name: "Assert the restic binary and image share one version"
+  ansible.builtin.assert:
+    that:
+      - "(':' ~ restic_version ~ '@') in restic_image"
+    fail_msg: "restic_version {{ restic_version }} does not match restic_image {{ restic_image }}; keep one pin."
+    quiet: true
+  tags: [l6-runtime, stack_backup, restic, always]
+
 # Credentials and /etc/restic/env are provisioned for EVERY backup host,
 # regardless of the source path (D7/STORAGE-003). Previously this only ran in
 # the stack path, which left muscle-class hosts without /etc/restic/env.

@@ -1,0 +1,26 @@
+---
+# Guard-only scenario: runs the nuke guard play against a local fixture
+# inventory. It never reaches nuke.yml's destructive tasks and needs no
+# container, VM or real inventory.
+dependency:
+  name: galaxy
+driver:
+  name: default
+  options:
+    managed: false
+platforms:
+  - name: localhost
+provisioner:
+  name: ansible
+  inventory:
+    hosts:
+      all:
+        hosts:
+          localhost:
+            ansible_connection: local
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - syntax
+    - verify

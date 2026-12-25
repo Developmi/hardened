@@ -35,6 +35,9 @@
 #   - In a private mesh setup, nuke/stacks operations must run over Tailscale.
 # ==============================================================================
 
+- name: Run the nuke guard first
+  ansible.builtin.import_playbook: nuke_guard.yml
+
 - name: Nuke Developmi Hardened managed infrastructure
   hosts: all
   become: true

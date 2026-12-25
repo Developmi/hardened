@@ -86,7 +86,7 @@ image-discovered Tier1 databases.
 | Entry point      | `ansible-playbook playbooks/l6/backup-engine.yml` (`make deploy-backup-engine`)      |
 | Orchestrator     | systemd, one unit pair per app + one Tier1 unit pair                                 |
 | Database dump    | `pg_dump` / `mysqldump` / `clickhouse-backup` executed inside the container          |
-| Upload mechanism | restic `restic/restic:0.19.1` streaming (`restic backup --stdin`) → R2               |
+| Upload mechanism | restic `restic/restic:0.20.0` streaming (`restic backup --stdin`) → R2               |
 | Restic retention | `forget --prune` per app profile (daily/weekly/monthly)                              |
 | Notification     | Telegram on failure only                                                             |
 | Scope            | All hosts with `enable_backups: true` (unit self-skips when the container is absent) |
@@ -149,7 +149,7 @@ The suite provides backup for:
 
 The L6 runtime backup is orchestrated by `roles/L6_runtime/backup/` and runs as a set of independent systemd timers:
 
-1. **Binary installation**: Downloads and verifies the `restic v0.19.1` binary (SHA256 verified per architecture).
+1. **Binary installation**: Downloads and verifies the `restic v0.20.0` binary (SHA256 verified per architecture).
 2. **Credential configuration**: Deploys R2 API keys and Restic repository password via SOPS (`no_log: true`).
 3. **Repository initialization**: Initializes the Restic repository at `stack-restic/` prefix if not already initialized.
 4. **Backup script**: Deploys `/usr/local/bin/restic-backup-all.sh` that backs up Docker volumes to R2.
@@ -348,7 +348,7 @@ docker run --rm \
   -e AWS_ACCESS_KEY_ID="<r2-key>" \
   -e AWS_SECRET_ACCESS_KEY="<r2-secret>" \
   -e AWS_DEFAULT_REGION="auto" \
-  restic/restic:0.19.1 \
+  restic/restic:0.20.0 \
   snapshots
 ```
 
@@ -395,7 +395,7 @@ Full disaster recovery procedures are documented in [`docs/operations/INCIDENT_R
    -e RESTIC_PASSWORD="<restic-password>" \
      -e AWS_ACCESS_KEY_ID="<r2-key>" \
      -e AWS_SECRET_ACCESS_KEY="<r2-secret>" \
-     restic/restic:0.19.1 \
+     restic/restic:0.20.0 \
      restore <snapshot-id> --target /data
    ```
 3. **Restore the database**:
@@ -431,7 +431,7 @@ If the SOPS age key is lost, follow the procedures in [`docs/operations/INCIDENT
 | [ADR-09 - Consolidated Backup Role (superseded)](../architecture/adr/ADR-09.md) | Rationale for the two-layer backup architecture (now consolidated into `roles/L6_runtime/backup/`) |
 | [INCIDENT_RESPONSE_DR.md](../operations/INCIDENT_RESPONSE_DR.md)                | Incident response, disaster recovery, and secrets recovery                                         |
 | [BACKUP_MIGRATION_RUNBOOK.md](../operations/BACKUP_MIGRATION_RUNBOOK.md)        | Operator migration/rollback procedure for the unified engine (gates 1-3, no re-init)               |
-| [VERSION_PINS.md](../operations/VERSION_PINS.md)                                | Restic 0.19.1 version pin and rationale                                                            |
+| [VERSION_PINS.md](../operations/VERSION_PINS.md)                                | Restic 0.20.0 version pin and rationale                                                            |
 | [ARCHITECTURE.md](../architecture/ARCHITECTURE.md)                              | 7-layer model - L5/L6 layer boundaries                                                             |
 | [apps/\*/profile.yml](../../apps/)                                              | Canonical source of truth for per-app backup configuration                                         |
 | [playbooks/l6/backup-engine.yml](../../playbooks/l6/backup-engine.yml)          | L5 unified backup engine entry point                                                               |

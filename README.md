@@ -149,12 +149,12 @@ Validated in production on up to 2 Brain and 10 Muscle nodes across Oracle Cloud
 - Up to 2 Brain and 10 Muscle nodes
 - Cloud providers: Oracle Cloud, AWS, Azure, GCP
 - Architectures: AMD64, ARM64
-- Operating systems: Debian 12, Ubuntu 22.04
+- Operating systems: Debian 12, Debian 13 (amd64), Ubuntu 22.04
 
 ### Not tested or not confirmed
 
 - Scale test to 3 Brain and 30 Muscle nodes (in progress, not yet confirmed)
-- Any operating system other than Debian 12 and Ubuntu 22.04
+- Any operating system other than Debian 12, Debian 13 and Ubuntu 22.04
 
 ### Deployment proof screenshots
 

@@ -79,6 +79,8 @@ uv run ansible-vault edit inventory/group_vars/all/secrets.yml
 uv run ansible-vault view inventory/group_vars/all/secrets.yml
 ```
 
+`TARGET` is mandatory: `all` is refused, and `brain-1`, `muscle-1` and any host in the `production` group are never valid targets (`playbooks/ops/nuke_guard.yml`, covered by the `nuke_guard` Molecule scenario).
+
 Optional variable overrides:
 
 ```bash
@@ -194,8 +196,8 @@ The static compose files under `apps/` currently join only `expose_network`; wir
 # Print active inventory file content
 make show-inventory
 
-# Destructive cleanup (guarded by confirmation phrase)
-make nuke CONFIRM=DESTROY_ALL_INFRASTRUCTURE
+# Destructive cleanup of ONE host (guarded by confirmation phrase)
+make nuke TARGET=<host> CONFIRM=DESTROY_ALL_INFRASTRUCTURE
 ```
 
 Optional variable overrides:

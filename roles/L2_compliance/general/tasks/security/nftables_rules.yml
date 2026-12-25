@@ -112,8 +112,13 @@
               # (systemd/bare-metal deployments). The admin API accepts config
               tcp dport { 2019, 2020 } drop
 
-              # Docker bridge internal
-              ip saddr 172.16.0.0/12 accept
+              # Docker range -> host: only ICMP and the ports listed in
+              # docker_to_host_tcp_ports (empty by default). Container <-> container
+              # and published-port traffic is forwarded, not input, so it is unaffected.
+              ip saddr 172.16.0.0/12 icmp type { echo-request, destination-unreachable, time-exceeded } accept
+              {% if docker_to_host_tcp_ports | default([]) | length > 0 %}
+              ip saddr 172.16.0.0/12 tcp dport { {{ docker_to_host_tcp_ports | join(', ') }} } accept
+              {% endif %}
 
               {% if enable_metrics_exporters | default(false) %}
               # Metrics exporters (Tailscale only)
@@ -137,7 +142,17 @@
           }
 
           chain forward {
-              type filter hook forward priority 0; policy accept;
+              type filter hook forward priority 0; policy drop;
+
+              # Docker keeps its own isolation rules in its own tables; this chain
+              # only lets Docker bridges and Tailscale through and drops the rest.
+              ct state established,related accept
+              iifname "docker0" accept
+              iifname "br-*" accept
+              oifname "docker0" accept
+              oifname "br-*" accept
+              iifname "tailscale0" accept
+              oifname "tailscale0" accept
           }
 
           chain output {

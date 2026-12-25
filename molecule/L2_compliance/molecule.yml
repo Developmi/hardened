@@ -16,6 +16,18 @@ platforms:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
     cgroupns_mode: host
     privileged: true
+  - name: debian13-l2-compliance
+    image: geerlingguy/docker-debian13-ansible@sha256:8c2ffbd54a202e5e94e391796354fc1b0d0cfa0c13ad3bc95bc1755efd653135
+    pre_build_image: true
+    command: /lib/systemd/systemd
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    privileged: true
   - name: ubuntu2204-l2-compliance
     image: geerlingguy/docker-ubuntu2204-ansible@sha256:ed3b7bae425dee1558dc939230de4d2dbe1e3df61e4534a2a786c20ad95922a2
     pre_build_image: true

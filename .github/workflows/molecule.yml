@@ -34,7 +34,15 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          all='["backup","L1_os_baseline","L2_compliance","L4_networking"]'
+          all='["backup","L1_os_baseline","L2_compliance","L4_networking","nuke_guard"]'
+          # Every scenario directory must be mapped here, or listed as exempt
+          # (L3_observability is a placeholder with no assertions yet).
+          exempt=" _shared L3_observability "
+          for dir in molecule/*/; do
+            name=$(basename "$dir")
+            case "$exempt" in *" $name "*) continue ;; esac
+            printf '%s' "$all" | grep -q "\"$name\"" || { echo "::error::molecule/$name is not mapped to a CI scenario"; exit 1; }
+          done
           if [ "$EVENT" != "pull_request" ]; then
             echo "scenarios=$all" >> "$GITHUB_OUTPUT"
             exit 0
@@ -50,6 +58,7 @@ jobs:
           add L1_os_baseline '^(roles/L1_os_baseline/|molecule/L1_os_baseline/)'
           add L2_compliance '^(roles/L2_compliance/|molecule/L2_compliance/)'
           add L4_networking '^(roles/L4_networking/|molecule/L4_networking/|inventory/group_vars/all/images.yml)'
+          add nuke_guard '^(playbooks/ops/nuke|molecule/nuke_guard/)'
           printf 'scenarios=%s\n' "$(printf '%s\n' "${pick[@]:-}" | grep -v '^$' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
 
   molecule:

@@ -7,12 +7,12 @@
   ansible.builtin.include_tasks: general/tasks/main.yml
   tags: [l1-os-baseline]
 
-- name: "L1 | Include Debian 12 specific tasks"
+- name: "L1 | Include Debian 12/13 specific tasks (shared debian_12 task set)"
   ansible.builtin.include_tasks: debian_12/tasks/main.yml
   when:
     - ansible_facts["distribution"] == "Debian"
     - ansible_facts['distribution_version'] is version("12", ">=")
-    - ansible_facts['distribution_version'] is version("13", "<")
+    - ansible_facts['distribution_version'] is version("14", "<")
   tags: [l1-os-baseline, debian]
 
 - name: "L1 | Include Ubuntu 22.04 specific tasks"
@@ -27,10 +27,10 @@
   ansible.builtin.fail:
     msg: >-
       Unsupported OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
-      Supported: Debian 12 (Bookworm), Ubuntu 22.04 (Jammy).
+      Supported: Debian 12 (Bookworm), Debian 13 (Trixie), Ubuntu 22.04 (Jammy).
       See docs/OS_COMPATIBILITY.md.
   when: >-
-    (ansible_facts["distribution"] == "Debian" and ansible_facts['distribution_version'] is version("12", "<"))
+    (ansible_facts["distribution"] == "Debian" and (ansible_facts['distribution_version'] is version("12", "<") or ansible_facts['distribution_version'] is version("14", ">=")))
     or (ansible_facts["distribution"] == "Ubuntu" and ansible_facts['distribution_version'] is version("22.04", "<"))
     or (ansible_facts["distribution"] not in ["Debian", "Ubuntu"])
   tags: [l1-os-baseline]

@@ -26,3 +26,8 @@ tailscale_serve_port: "8443"
 #   - "ip saddr 10.0.0.0/24 tcp dport { 6443, 10250 } accept"
 #   - "ip saddr 10.0.0.0/24 udp dport 51820 accept"
 nftables_extra_input_rules: []
+
+# TCP ports on the host that containers (Docker range 172.16.0.0/12) may reach.
+# Empty by default: containers get ICMP only. Published ports and
+# container-to-container traffic do not need an entry here.
+docker_to_host_tcp_ports: []
