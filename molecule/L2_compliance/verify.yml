@@ -237,3 +237,63 @@
         fail_msg: "fail2ban sshd jail is not enabled."
       vars:
         _jail: "{{ (_controls.results[3].content | b64decode) }}"
+
+# ==============================================================================
+# Lockdown render: the first-deploy SSH exception must never survive lockdown.
+# Runs after the checks above because it rewrites the ruleset. l2_tailscale_enabled
+# is true here because the exception only exists in the Tailscale branch.
+# ==============================================================================
+- name: Verify lockdown removes the first-deploy SSH exception
+  hosts: all
+  become: true
+  gather_facts: false
+
+  handlers:
+    - name: Import L2 compliance role handlers
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/handlers/main.yml"
+
+  tasks:
+    - name: "GIVEN: The converge test variables"
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/vars.yml"
+
+    # set_fact wins over the vars file loaded above.
+    - name: "GIVEN: A first deploy over Tailscale"
+      ansible.builtin.set_fact:
+        l2_tailscale_enabled: true
+        bootstrap_mode: true
+        controller_ip: 203.0.113.7
+
+    - name: "WHEN: The bootstrap ruleset is rendered"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+
+    - name: "THEN: Read the bootstrap ruleset"
+      ansible.builtin.slurp:
+        src: /etc/nftables.conf
+      register: _bootstrap_ruleset
+
+    - name: "ASSERT: The bootstrap render opens SSH to the controller (positive control)"
+      ansible.builtin.assert:
+        that:
+          - "'ip saddr 203.0.113.7 tcp dport 22 accept' in (_bootstrap_ruleset.content | b64decode)"
+
+    - name: "WHEN: The lockdown ruleset is rendered over it"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+      vars:
+        l2_lockdown_render: true
+
+    - name: "THEN: Count the exception on disk and in the live input chain"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -cF 'ip saddr 203.0.113.7' /etc/nftables.conf || true
+        nft list chain inet filter input | grep -cF '203.0.113.7' || true
+      args:
+        executable: /bin/bash
+      register: _lockdown_traces
+      changed_when: false
+
+    - name: "ASSERT: The controller exception is gone from /etc/nftables.conf and the live ruleset"
+      ansible.builtin.assert:
+        that:
+          - _lockdown_traces.stdout_lines == ['0', '0']
+        fail_msg: "Lockdown left the first-deploy SSH rule for the controller (file, live): {{ _lockdown_traces.stdout_lines }}"

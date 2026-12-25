@@ -148,24 +148,10 @@
 
     - name: "L2 | LOCKDOWN - Apply nftables SSH DROP rules"
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
-      tags: [lockdown, firewall]
-
-    # nftables bootstrap rule removal. During a first deploy (bootstrap_mode=true via -e)
-    # the nftables_rules include above re-renders /etc/nftables.conf WITH the bootstrap ACCEPT line
-    # `ip saddr <controller_ip> tcp dport 22 accept`. This task removes that exact line deterministically.
-    - name: "L2 | LOCKDOWN - Remove bootstrap ACCEPT rule from nftables.conf"
-      ansible.builtin.replace:
-        path: /etc/nftables.conf
-        regexp: '^ip saddr {{ controller_ip | default("127.0.0.1") }} tcp dport 22 accept$'
-        replace: ""
-      register: _nft_bootstrap_cleanup
-      tags: [lockdown, firewall]
-
-    - name: "L2 | LOCKDOWN - Re-apply nftables ruleset after bootstrap rule removal"
-      ansible.builtin.command: nft -f /etc/nftables.conf
-      changed_when: false
-      when:
-        - _nft_bootstrap_cleanup.changed
+      vars:
+        # Render the ruleset WITHOUT the first-deploy SSH exception for the
+        # controller, even when bootstrap_mode=true was passed with -e.
+        l2_lockdown_render: true
       tags: [lockdown, firewall]
 
     # ========================================================================
@@ -185,6 +171,30 @@
       when:
         - _nft_drop_verify is not skipped
         - _nft_drop_verify.rc != 0
+      tags: [lockdown, firewall]
+
+    - name: "L2 | VERIFY - Count the controller SSH exception on disk and in the live input chain"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -cF 'ip saddr {{ controller_ip }} tcp dport 22' /etc/nftables.conf || true
+        nft list chain inet filter input | grep -cF 'ip saddr {{ controller_ip }} tcp dport 22' || true
+      args:
+        executable: /bin/bash
+      register: _nft_bootstrap_traces
+      changed_when: false
+      check_mode: false
+      when: controller_ip is defined and controller_ip is match("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$")
+      tags: [lockdown, firewall]
+
+    - name: "L2 | VERIFY - Fail if the controller SSH exception survived lockdown"
+      ansible.builtin.fail:
+        msg: >-
+          Lockdown FAILED on {{ inventory_hostname }}: the first-deploy SSH rule for
+          the controller is still present (file, live ruleset):
+          {{ _nft_bootstrap_traces.stdout_lines }}. Public SSH is not closed.
+      when:
+        - _nft_bootstrap_traces is not skipped
+        - _nft_bootstrap_traces.stdout_lines != ['0', '0']
       tags: [lockdown, firewall]
 
     - name: "L2 | LOCKDOWN - Create lockdown marker file"
