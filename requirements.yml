@@ -1,17 +1,23 @@
 ---
-# Ansible Galaxy collections required for Developmi Hardened
+# Collections required for Developmi Hardened, installed from their official GitHub repositories and pinned
+# to the exact commit of each release, so an outage of Ansible Galaxy cannot block CI or a deploy.
+# Releases: community.general 13.0.1, ansible.posix 2.2.0, community.docker 5.2.1, community.sops 2.4.0,
+# community.library_inventory_filtering 1.1.5. community.library_inventory_filtering_v1 is a
+# dependency of community.docker.
 
 collections:
-  - name: community.general
-    version: "13.0.1"
-  - name: ansible.posix
-    version: "2.2.0"
-  - name: community.docker
-    version: "5.2.1"
-  - name: community.sops
-    version: "2.4.0"
-
-  # To install with make:
-  #   make install collection
-  # Or use ansible-galaxy directly:
-  #   ansible-galaxy collection install community.general ansible.posix community.docker community.sops
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: d6d608a16fe5b2df85d1126cffbb443316eaed9b # pragma: allowlist secret
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: d9af430396cd12fce473d29182305b1617125da7 # pragma: allowlist secret
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: a9bb98bc6e64b68ceb056912fdda4fcf13a16a8f # pragma: allowlist secret
+  - name: https://github.com/ansible-collections/community.sops.git
+    type: git
+    version: 67c095cf6b572549e12d2add02359a93f8c98608 # pragma: allowlist secret
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f # pragma: allowlist secret
