@@ -1,0 +1,11 @@
+# Images MUST be pinned by digest; build, privileged and host networking are refused.
+services:
+  web:
+    image: registry.example.com/org/app@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    env_file: .env
+    read_only: true
+    restart: unless-stopped
+    networks: [public_net]
+networks:
+  public_net:
+    external: true

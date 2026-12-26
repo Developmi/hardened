@@ -10,6 +10,19 @@ status: active
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-26
+
+### Added
+
+- L5 applications by pull: `make deploy-apps` installs a signed, hash-pinned `ansible-pull` machinery; servers converge compose apps (digest-pinned images, `.env` from SOPS with a per-server age key, registry login only during `up`) from a private repository. See `docs/operations/APP_DEPLOYMENT.md`.
+- `HARDENED_CONFIG` points every target at a private configuration directory (default stays in-repo `inventory/`); `config-template/`, `make config-init`, `make check-config` (refuses unencrypted `*.sops.*`, key material, placeholder recipients; warns on hardened version drift).
+- L4 edge options (all opt-in, default output unchanged): `allowed_paths` (404 for everything else), `body_guard.exceptions`, `proxy_headers.read_timeout`/`write_timeout`, `caddy_server_timeouts`, per-site `access_log.drop_client_ip`/`redact_uri`.
+
+### Fixed
+
+- L2 hardening: `--tags` runs no longer lose host facts (explicit always-tagged fact gathering).
+- L2 hardening: purging ufw works when the package is on hold.
+
 ## [9.0.6] - 2026-12-26
 
 ### Fixed

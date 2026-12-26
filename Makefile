@@ -40,7 +40,16 @@ SARIF_OUT = $(if $(SARIF),--format sarif --output $(SARIF_DIR)/$(1).sarif,--form
 
 # Package manager & toolchain
 PKG ?= $(if $(wildcard $(TOOLS)/uv),$(TOOLS)/uv,uv)
+# Private configuration (inventory, host_vars, ingress.yml, SOPS files). Empty keeps the
+# in-repo inventory/ (gitignored). Set it to the path of a private repository laid out like
+# config-template/ and every target reads from there; the tracked defaults in inventory/
+# (group_vars/all/main.yml, images.yml, ...) are still loaded through inventory/defaults.ini.
+HARDENED_CONFIG ?=
+ifneq ($(strip $(HARDENED_CONFIG)),)
+ANSIBLE_INVENTORY ?= $(HARDENED_CONFIG)/inventory/hosts.ini -i inventory/defaults.ini
+else
 ANSIBLE_INVENTORY ?= inventory/hosts.ini
+endif
 PLAYBOOK ?= playbooks/site.yml
 
 # Scoping & Targeting
@@ -58,7 +67,7 @@ APT_FORCE_FLAG := $(if $(filter true,$(APT_FORCE)),--extra-vars "apt_force_clean
 BACKEND ?= caddy
 
 # Secrets management
-SOPS_FILE ?= inventory/group_vars/all/secrets.sops.yml
+SOPS_FILE ?= $(if $(strip $(HARDENED_CONFIG)),$(HARDENED_CONFIG)/)inventory/group_vars/all/secrets.sops.yml
 SOPS_SAMPLE ?= inventory/group_vars/all/secrets.sops.yml.example
 
 # Teardown safety
@@ -385,7 +394,20 @@ test: ## Run Molecule tests [LAYER=<scenario_name>]
 	fi
 
 show-inventory: ## Print current hosts inventory file
-	@test -f $(ANSIBLE_INVENTORY) && cat $(ANSIBLE_INVENTORY) || (echo "Inventory not found: $(ANSIBLE_INVENTORY)" && exit 1)
+	@test -f $(firstword $(ANSIBLE_INVENTORY)) && cat $(firstword $(ANSIBLE_INVENTORY)) || (echo "Inventory not found: $(firstword $(ANSIBLE_INVENTORY))" && exit 1)
+
+config-init: ## Seed a private configuration directory from config-template/ [HARDENED_CONFIG=/path/to/private-repo]
+	@test -n "$(strip $(HARDENED_CONFIG))" || { echo "Set HARDENED_CONFIG=/path/to/private-repo"; exit 1; }
+	@mkdir -p "$(HARDENED_CONFIG)/inventory/host_vars" "$(HARDENED_CONFIG)/inventory/group_vars/all"
+	@cp -rn config-template/. "$(HARDENED_CONFIG)/"
+	@cp -n inventory/hosts.ini.example "$(HARDENED_CONFIG)/inventory/hosts.ini.example"
+	@cp -n inventory/host_vars/*.example "$(HARDENED_CONFIG)/inventory/host_vars/"
+	@cp -n inventory/group_vars/all/ingress.yml.example inventory/group_vars/all/secrets.sops.yml.example "$(HARDENED_CONFIG)/inventory/group_vars/all/"
+	@echo "Seeded $(HARDENED_CONFIG) (existing files kept). Copy each *.example to its real name and edit; see its README.md."
+
+check-config: ## Refuse unencrypted secrets or key material in the private configuration [HARDENED_CONFIG=...]
+	@if [ -z "$(strip $(HARDENED_CONFIG))" ]; then echo "check-config: HARDENED_CONFIG not set, skipped"; \
+	else SOPS=$(TOOLS)/sops scripts/check-config.sh "$(HARDENED_CONFIG)"; fi
 
 ##@ 2. Secrets (SOPS + Age)
 
@@ -438,6 +460,10 @@ deploy-edge: ## Deploy Caddy WAF Ingress (L4) [TARGET=brain] [BACKEND=caddy]
 	@EDGE_TARGET="$(if $(TARGET),$(TARGET),brain)"; \
 	echo "=== L4: Edge Proxy ($(BACKEND) on $$EDGE_TARGET) ==="; \
 	$(ANSIBLE_RUN) playbooks/l4/edge.yml $(ANSIBLE_FLAGS) --limit "$$EDGE_TARGET" -e reverse_proxy_backend=$(BACKEND) -e target_group="$$EDGE_TARGET"
+
+deploy-apps: ## Install the application pull machinery (L5) [TARGET=<host>]; prints the age recipient and deploy key to register
+	@$(MAKE) --no-print-directory check-config
+	$(ANSIBLE_RUN) playbooks/l5/apps-bootstrap.yml $(ANSIBLE_FLAGS)
 
 deploy-monitoring: ## Deploy exporters & full observability stack (L3)
 	@echo "=== L3: Monitoring (Exporters on all hosts + Stack on brain) ==="
@@ -582,7 +608,7 @@ test-layer:
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
 	test-security scan-fs scan-config scan-base scan-image release-ready \
-	sops-init sops-edit sops-encrypt sops-view \
+	sops-init sops-edit sops-encrypt sops-view config-init check-config deploy-apps \
 	deploy-bootstrap deploy-hardening deploy-engine deploy-edge \
 	deploy-monitoring deploy-backups deploy-portainer deploy-platform \
 	run validate verify nuke reboot upgrade \

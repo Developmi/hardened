@@ -1,0 +1,9 @@
+---
+# Copy to hosts/<hostname>.yml. One entry per application this server runs.
+apps_manifest:
+  - name: example-app
+    compose: apps/example-app/docker-compose.yml
+    env_sops: apps/example-app/secrets.sops.env   # encrypted to THIS server's age recipient
+    env: {APP_MODE: production}                   # non-secret values
+    dirs:
+      - {path: data, owner: "10001", group: "10001", mode: "0750"}

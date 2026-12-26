@@ -1,0 +1,14 @@
+---
+# Run on each server by ansible-pull (hardened-apps-pull). Applications only.
+- name: Converge applications for this host
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  tasks:
+    - name: Load this host's application list
+      ansible.builtin.include_vars:
+        file: "hosts/{{ ansible_facts['hostname'] }}.yml"
+
+    - name: Apps
+      ansible.builtin.include_role:
+        name: L5_apps

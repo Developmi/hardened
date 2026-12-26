@@ -1,0 +1,16 @@
+# Keys, decrypted copies and local state never belong in this repository.
+age/keys.txt
+*.key
+*.age
+*.pem
+*.plaintext
+*.dec
+*.dec.*
+*.decrypted
+.env
+.env.*
+!.env.example
+*.vault
+.vault-pass*
+.ansible/
+*.retry

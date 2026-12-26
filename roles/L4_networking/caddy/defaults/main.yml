@@ -35,6 +35,10 @@ caddy_trusted_proxies:
 # keeps Caddy's default (X-Forwarded-For). Behind Cloudflare use [CF-Connecting-IP].
 caddy_client_ip_headers: []
 
+# Server-wide connection timeouts (all sites on this host). Any of read_body,
+# read_header, write, idle; empty keeps Caddy's defaults. Slowloris protection.
+caddy_server_timeouts: {}
+
 # Access log rotation (shared by every site on the host).
 caddy_access_log_roll_size: 30MiB
 caddy_access_log_roll_keep: 5

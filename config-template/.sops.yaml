@@ -1,0 +1,8 @@
+---
+# Replace the recipient with your operator age PUBLIC key (age-keygen -y <keyfile>).
+# Add each server's recipient (printed by `make deploy-apps`) for the files it must read.
+creation_rules:
+  - path_regex: inventory/group_vars/all/secrets\.sops\.yml$
+    age: age1REPLACE_WITH_YOUR_PUBLIC_KEY
+  - path_regex: apps/.*\.sops\.(env|ya?ml)$
+    age: age1REPLACE_WITH_YOUR_PUBLIC_KEY

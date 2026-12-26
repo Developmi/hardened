@@ -1,0 +1,63 @@
+---
+# L5 apps: pull-based application deployment. Two entry points:
+#   tasks/bootstrap.yml  run from the controller (make deploy-apps): installs the
+#                        pull machinery (pinned ansible-core venv, sops, keyring,
+#                        keys, systemd timer). Never touches firewall, SSH or users.
+#   tasks/main.yml       run ON the server by ansible-pull: converges the apps the
+#                        private data repository lists for this host.
+
+# --- Where the servers pull from (all plain variables) ------------------------
+apps_repo_url: ""            # e.g. git@github.com:<org>/<private-repo>.git (read-only deploy key)
+apps_repo_ref: main          # branch, or an annotated tag signed by an allowed key
+apps_repo_playbook: local.yml
+apps_pull_interval: 5min
+apps_pull_timeout: 20min     # one run, systemd TimeoutStartSec
+apps_pull_user_home: /var/lib/hardened-apps
+
+# --- Trust -------------------------------------------------------------------
+# Public keys (armored) the servers trust to sign what they deploy. The keyring
+# holds ONLY these. Branch mode: your key + GitHub's web-flow key (proves GitHub
+# created the commit, not who approved it). Tag mode: only your own key.
+apps_trusted_gpg_keys: []
+apps_trusted_gpg_fingerprints: []   # asserted against the imported keys
+apps_verify_signature: true
+
+# GitHub's published SSH host key (pinned; StrictHostKeyChecking=yes).
+apps_repo_known_hosts: >-
+  github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+# --- Failure alert -----------------------------------------------------------
+# Command run (as root, with the failed unit name as $1) when a pull run fails.
+# Default writes to the journal; point it at your notifier to be paged.
+apps_alert_command: "/usr/bin/logger -p user.err -t hardened-apps"
+
+# --- Tooling pins ------------------------------------------------------------
+apps_venv_dir: /opt/hardened-pull
+apps_python_version: "3.14"     # the version the controller toolchain locks (pyproject requires-python)
+apps_uv_version: 0.13.10        # tools/versions.mk
+apps_uv_sha256:
+  amd64: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+  arm64: 14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2
+apps_sops_version: v3.13.3
+apps_sops_sha256:
+  amd64: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+  arm64: 53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77
+
+# --- Layout ------------------------------------------------------------------
+apps_state_dir: /var/lib/hardened-apps
+apps_config_dir: /etc/hardened-apps
+apps_age_key_file: /etc/hardened-apps/age.key
+apps_deploy_key_file: /etc/hardened-apps/deploy_key
+
+# --- Converge (tasks/main.yml, run by ansible-pull) ---------------------------
+# List of apps for this host, from the private repository:
+#   - name: myapp
+#     compose: apps/myapp/docker-compose.yml     # path inside the repository
+#     env_sops: apps/myapp/secrets.sops.env      # optional, dotenv, decrypted with this server's age key
+#     env: {KEY: value}                          # optional, non-secret values
+#     files: [{src: apps/myapp/conf/x.conf, dest: conf/x.conf, mode: "0644"}]
+#     dirs:  [{path: data, owner: "10001", group: "10001", mode: "0750"}]
+#     registry: {server: ghcr.io, sops_file: apps/myapp/registry.sops.yaml}   # keys: username, token
+apps_manifest: []
+apps_repo_root: "{{ playbook_dir }}"
+apps_base_dir: "{{ app_base_dir | default('/srv/app') }}"

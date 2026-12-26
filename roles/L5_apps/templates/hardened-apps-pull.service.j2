@@ -1,0 +1,12 @@
+[Unit]
+Description=Pull and converge applications from the private repository
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+OnFailure=hardened-apps-failed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hardened-apps-pull
+TimeoutStartSec={{ apps_pull_timeout }}
+Nice=10

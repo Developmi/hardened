@@ -122,6 +122,7 @@ inventory/host_vars/*.yml
 !inventory/host_vars/*.example
 inventory/group_vars/all/ingress.yml
 !inventory/group_vars/all/ingress.yml.example
+inventory/group_vars/all/apps.yml
 
 # SOPS / age (secrets management)
 # Operator age private key - backed up offline; NEVER commit
@@ -135,6 +136,7 @@ inventory/group_vars/all/managers/portainer.sops.yml.plaintext
 # D10 public-zone hermeticity: identity files stay local / private clone only
 # (exact paths on purpose - *.sops.yml would also ignore the committed .example twins)
 .sops.yaml
+!config-template/.sops.yaml
 inventory/group_vars/all/secrets.sops.yml
 inventory/group_vars/all/managers/portainer.sops.yml
 inventory/hosts.mapping.yml

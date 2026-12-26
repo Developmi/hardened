@@ -1,0 +1,20 @@
+---
+# Application deployment by pull (L5_apps). Copy to apps.yml in your private configuration.
+# The server pulls this repository, checks the signature, then converges its apps.
+
+apps_repo_url: git@github.com:ORG/private-repo.git   # read-only deploy key; shown by `make deploy-apps`
+apps_repo_ref: deploy                                # tag signed by an allowed key, or a branch
+
+# Keys the servers trust to sign what they deploy (armored public keys). The keyring holds only these.
+# Tag mode: your own key. Branch mode: your key plus GitHub's web-flow key, and rely on branch protection.
+apps_trusted_gpg_keys:
+  - |
+    -----BEGIN PGP PUBLIC KEY BLOCK-----
+    ...
+    -----END PGP PUBLIC KEY BLOCK-----
+apps_trusted_gpg_fingerprints:
+  - 0000000000000000000000000000000000000000
+
+apps_pull_interval: 5min
+# Command run when a pull fails (receives the message as its last argument).
+# apps_alert_command: /usr/local/bin/notify-telegram.sh

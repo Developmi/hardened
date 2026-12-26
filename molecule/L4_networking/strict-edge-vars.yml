@@ -12,6 +12,11 @@ access_log:
 external_networks:
   - app_edge
 audit_log_retention_days: 90
+server_timeouts:
+  read_header: 10s
+  read_body: 10s
+  write: 30s
+  idle: 2m
 memory_limit: 2G
 cpu_limit: "1.0"
 services:
@@ -94,3 +99,40 @@ services:
       content_types:
         - multipart/form-data
       max_size: 256KiB
+  - name: allowlist-edge
+    domain: allow.example.net
+    upstream: api-web:8081
+    client: strictclient
+    security_profile: waf
+    target_group: brain
+    waf_mode: detection_only
+    rate_limit:
+      zone: allow
+      key: "{client_ip}"
+      events: 60
+      window: 1m
+    allowed_paths:
+      - /healthz
+      - /v1/items
+      - /v1/items/*
+      - /v1/unsubscribe/*
+    access_log:
+      drop_client_ip: true
+      redact_uri:
+        - pattern: '^/v1/unsubscribe/[^/?]+'
+          replacement: /v1/unsubscribe/redacted
+    proxy_headers:
+      standard: true
+      dial_timeout: 3s
+      response_header_timeout: 15s
+      read_timeout: 15s
+      write_timeout: 15s
+    body_guard:
+      content_types:
+        - application/json
+      max_size: 4KB
+      exceptions:
+        - paths:
+            - /v1/unsubscribe/*
+          content_types:
+            - application/x-www-form-urlencoded
