@@ -86,6 +86,13 @@
 {% if caddy_client_ip_headers | length > 0 %}
         client_ip_headers {{ caddy_client_ip_headers | join(' ') }}
 {% endif %}
+{% if caddy_server_timeouts | default({}) | length > 0 %}
+        timeouts {
+{% for _k in ["read_body", "read_header", "write", "idle"] if _k in (caddy_server_timeouts | default({})) %}
+            {{ _k }} {{ caddy_server_timeouts[_k] }}
+{% endfor %}
+        }
+{% endif %}
     }
 }
 
@@ -243,14 +250,11 @@ header_up X-Forwarded-Proto {scheme}
 {% endif %}
 header_down -Server
 header_down -X-Powered-By
-{% if ph.dial_timeout is defined or ph.response_header_timeout is defined %}
+{% if ph.dial_timeout is defined or ph.response_header_timeout is defined or ph.read_timeout is defined or ph.write_timeout is defined %}
 transport http {
-{% if ph.dial_timeout is defined %}
-    dial_timeout {{ ph.dial_timeout }}
-{% endif %}
-{% if ph.response_header_timeout is defined %}
-    response_header_timeout {{ ph.response_header_timeout }}
-{% endif %}
+{% for _k in ['dial_timeout', 'response_header_timeout', 'read_timeout', 'write_timeout'] if ph[_k] is defined %}
+    {{ _k }} {{ ph[_k] }}
+{% endfor %}
 }
 {% endif %}
 {% endmacro %}
@@ -261,6 +265,7 @@ transport http {
 {% set ph = svc.proxy_headers | default({}) %}
 {% set _waf_mode = svc.waf_mode | default(waf_mode_default) %}
 {% set _ui_managed = svc.ui_managed | default(false) %}
+{% set _wrap = (svc.proxy_headers | default({})).websocket | default(false) or svc.allowed_paths is defined %}
 {% set _slug = svc.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') %}
 {% set _waf_snippet = 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' %}
 {% if svc.waf_extra_directives is defined and svc.waf_extra_directives | length > 0 %}
@@ -299,7 +304,26 @@ transport http {
             roll_keep {{ caddy_access_log_roll_keep }}
             roll_keep_for {{ caddy_access_log_roll_keep_for }}
         }
+        {% set _al = svc.access_log | default({}) %}
+        {% if _al.drop_client_ip | default(false) or _al.redact_uri | default([]) | length > 0 %}
+        format filter {
+            wrap json
+            fields {
+                {% if _al.drop_client_ip | default(false) %}
+                request>remote_ip delete
+                request>client_ip delete
+                request>headers>Cf-Connecting-Ip delete
+                request>headers>X-Forwarded-For delete
+                request>headers>X-Real-Ip delete
+                {% endif %}
+                {% for _r in _al.redact_uri | default([]) %}
+                request>uri regexp `{{ _r.pattern }}` `{{ _r.replacement }}`
+                {% endfor %}
+            }
+        }
+        {% else %}
         format json
+        {% endif %}
     }
 
     {% if svc.body_guard is not defined %}
@@ -342,6 +366,12 @@ transport http {
             method POST PUT PATCH
             not header_regexp Content-Type (?i)^\s*({{ _bg.content_types | map('regex_replace', _esc, '\\\\\\1') | join('|') }})\s*(;|$)
             not header Content-Length 0
+            {% for _x in _bg.exceptions | default([]) %}
+            not {
+                path {{ _x.paths | join(' ') }}
+                header_regexp Content-Type (?i)^\s*({{ _x.content_types | map('regex_replace', _esc, '\\\\\\1') | join('|') }})\s*(;|$)
+            }
+            {% endfor %}
         }
         respond @unexpected_body "Unsupported Media Type" 415
 
@@ -361,7 +391,7 @@ transport http {
         {% endif %}
     }
     {% endset %}
-    {% if not ph.websocket | default(false) %}
+    {% if not _wrap %}
 {{ _guard }}
     {% endif %}
     {% endif %}
@@ -373,6 +403,7 @@ transport http {
     import /etc/caddy/ui-managed/waf-{{ _slug }}.conf
     {% endif %}
 
+    {% if _wrap %}
     {% if ph.websocket | default(false) %}
     # WebSocket bypass - Coraza doesn't support WS upgrades
     @ws {
@@ -384,6 +415,25 @@ transport http {
 {{ rp_inner(ph) | indent(12, true) }}
         }
     }
+    {% endif %}
+    {% if svc.allowed_paths is defined %}
+    # Path allowlist: only these paths reach the guard, the WAF and the upstream.
+    # Everything else is a 404 that costs no body read and no rate-limit slot.
+    @allowed_paths path {{ svc.allowed_paths | join(' ') }}
+    handle @allowed_paths {
+        {% if svc.body_guard is defined %}
+{{ _guard | indent(4) }}
+        {% elif not _ui_managed and _profile.import_waf | default(false) %}
+        import {{ _waf_snippet }}
+        {% endif %}
+        reverse_proxy {{ svc.upstream }} {
+{{ rp_inner(ph) | indent(12, true) }}
+        }
+    }
+    handle {
+        respond "Not Found" 404
+    }
+    {% else %}
     handle {
         {% if svc.body_guard is defined %}
 {{ _guard | indent(4) }}
@@ -394,6 +444,7 @@ transport http {
 {{ rp_inner(ph) | indent(12, true) }}
         }
     }
+    {% endif %}
     {% else %}
     {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
     import {{ _waf_snippet }}

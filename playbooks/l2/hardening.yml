@@ -23,13 +23,19 @@
 - name: "L2 | Compliance - Security Hardening"
   hosts: all
   become: true
-  gather_facts: true
+  # Facts come from the explicit `always` task below: the implicit "Gathering Facts"
+  # is skipped under `--tags`, which left ansible_facts empty for `--tags tailscale`.
+  gather_facts: false
   serial: 1  # prevent SSH lockout - one host at a time
   any_errors_fatal: true
   max_fail_percentage: 0
   tags: [l2-compliance]
 
   pre_tasks:
+    - name: "L2 | Gather facts (also when a tag filter is used)"
+      ansible.builtin.setup:  # yamllint disable-line rule:empty-values
+      tags: [always]
+
     - name: "L2 | Pre-flight: APT lock detection and cleanup"
       ansible.builtin.include_tasks: "{{ playbook_dir }}/../_shared/apt_lock_preflight.yml"
       tags: [always]

@@ -446,3 +446,20 @@
       ansible.builtin.assert:
         that:
           - "l2_play_text is search('(?s)include_role:\\\\s+name: L2_compliance\\\\s+apply:\\\\s+tags: \\\\[l2-compliance\\\\]\\\\s+(#[^\\\\n]*\\\\s+)*tags: \\\\[l2-compliance, tailscale\\\\]')"
+
+    # The implicit "Gathering Facts" is skipped under --tags, which left
+    # ansible_facts empty and broke the role's first fact lookup.
+    - name: "THEN: Facts are gathered by an always-tagged task, not by the implicit one"
+      ansible.builtin.assert:
+        that:
+          - "l2_play_text is search('(?s)gather_facts: false.*?ansible\\\\.builtin\\\\.setup:\\\\s+tags: \\\\[always\\\\]')"
+
+    # A leftover dpkg hold on ufw aborted the purge on a host that held it.
+    - name: "GIVEN: Read the nftables rules tasks"
+      ansible.builtin.set_fact:
+        nft_tasks: "{{ lookup('file', playbook_dir ~ '/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml') | from_yaml }}"
+
+    - name: "THEN: The ufw purge may change a held package"
+      ansible.builtin.assert:
+        that:
+          - (nft_tasks | selectattr('name', 'defined') | selectattr('name', 'match', '^SC-7 . Purge legacy UFW') | list | first)['ansible.builtin.apt'].allow_change_held_packages | default(false)

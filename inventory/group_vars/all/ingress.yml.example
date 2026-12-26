@@ -54,6 +54,7 @@ ingress_services:
       # real_ip: "{client_ip}"          # X-Real-IP value (default {remote_host})
       # forwarded_for: "{client_ip}"    # adds X-Forwarded-For and X-Forwarded-Proto
       # dial_timeout: 5s
+      # read_timeout: 15s   # also write_timeout; upstream transport timeouts
       # response_header_timeout: 30s
     # Optional per-site options (every one keeps today's output when left out):
     # ui_managed: false                  # false = WAF declared here, not by caddy-waf-ui
@@ -68,6 +69,14 @@ ingress_services:
     #     max_size: 27MiB
     #     content_type: multipart/form-data
     #     paths: [/panel/uploads, /panel/uploads/*]   # "/*" also matches everything below
+    #   exceptions:                      # one content type allowed only on some paths
+    #     - paths: [/v1/unsubscribe/*]
+    #       content_types: [application/x-www-form-urlencoded]
+    # allowed_paths: [/healthz, /v1/items, /v1/items/*]   # anything else: 404 (no body read, no WAF, no rate limit)
+    # access_log:                        # privacy of this site's access log (default: full log)
+    #   drop_client_ip: true             # removes remote_ip, client_ip and the CF/XFF/X-Real-IP headers (CrowdSec cannot ban this site then)
+    #   redact_uri:                      # Go regexp + replacement, applied to the logged URI
+    #     - {pattern: '^/v1/unsubscribe/[^/?]+', replacement: /v1/unsubscribe/redacted}
     # max_body_size: 27MiB               # MiB, not MB: Caddy reads MB as 10^6 bytes
     # referrer_policy_if_missing: true   # renders ?Referrer-Policy (the app's own header wins)
     # extra_headers: {X-Permitted-Cross-Domain-Policies: "none"}

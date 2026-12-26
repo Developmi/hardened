@@ -40,6 +40,8 @@
     name: ufw
     state: absent
     purge: true
+    # A leftover dpkg hold on ufw otherwise aborts the purge ("Held packages were changed").
+    allow_change_held_packages: true
   tags: [firewall, l2-compliance, nist, sc-7]
 
 - name: "SC-7 | Ensure residual /etc/ufw directory is absent"

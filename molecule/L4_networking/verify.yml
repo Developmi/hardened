@@ -828,6 +828,59 @@
           - "guard_ws_site.index('route {') < guard_ws_site.index('import waf_guardws_example_net')"
           - "guard_ws_site.index('import waf_guardws_example_net') < guard_ws_site.rindex('reverse_proxy')"
           - "guard_ws_site.count('import waf_guardws_example_net') == 1"
+
+    # Generic opt-in edge options: path allowlist with a default 404, per-path
+    # content-type exceptions, transport and server timeouts, log redaction.
+    - name: "GIVEN: Cut the allowlist site block and the global block"
+      ansible.builtin.set_fact:
+        allow_site: "{{ edge_strict | regex_search('(?s)allow\\.example\\.net \\{.*?\\n\\}') }}"
+
+    - name: "THEN: The allowlist answers 404 by default and keeps the guard inside the allowed handle"
+      ansible.builtin.assert:
+        that:
+          - "'@allowed_paths path /healthz /v1/items /v1/items/* /v1/unsubscribe/*' in allow_site"
+          - "allow_site.index('@allowed_paths path') < allow_site.index('handle @allowed_paths')"
+          - "allow_site.index('handle @allowed_paths') < allow_site.index('route {')"
+          - "allow_site.index('route {') < allow_site.index('import waf_allow_example_net') if 'import waf_allow_example_net' in allow_site else allow_site.index('route {') < allow_site.index('reverse_proxy')"
+          - "allow_site.index('reverse_proxy') < allow_site.rindex('handle {')"
+          - "'respond \"Not Found\" 404' in allow_site"
+          - "allow_site.count('route {') == 1"
+          - "'handle @ws' not in allow_site"
+          - "'@unexpected_body' in allow_site"
+
+    - name: "THEN: The content-type exception is scoped to its paths and types"
+      ansible.builtin.assert:
+        that:
+          - "'not {' in allow_site"
+          - "'path /v1/unsubscribe/*' in allow_site"
+          - "'application/x-www-form-urlencoded' in allow_site"
+          - "'(application/json)' in allow_site"
+          - "'max_size 4KB' in allow_site"
+
+    - name: "THEN: Transport timeouts reach the upstream block"
+      ansible.builtin.assert:
+        that:
+          - "'dial_timeout 3s' in allow_site"
+          - "'response_header_timeout 15s' in allow_site"
+          - "'read_timeout 15s' in allow_site"
+          - "'write_timeout 15s' in allow_site"
+
+    - name: "THEN: Server timeouts are rendered once in the global block"
+      ansible.builtin.assert:
+        that:
+          - "strict_global is search('timeouts \\{\\s+read_body 10s\\s+read_header 10s\\s+write 30s\\s+idle 2m')"
+
+    - name: "THEN: The site log drops the client IP and redacts token paths, other sites keep plain JSON"
+      ansible.builtin.assert:
+        that:
+          - "'format filter {' in allow_site"
+          - "'request>remote_ip delete' in allow_site"
+          - "'request>client_ip delete' in allow_site"
+          - "'request>headers>Cf-Connecting-Ip delete' in allow_site"
+          - "'request>headers>X-Forwarded-For delete' in allow_site"
+          - "'request>uri regexp `^/v1/unsubscribe/[^/?]+` `/v1/unsubscribe/redacted`' in allow_site"
+          - "'format filter' not in guard_site"
+          - "'format json' in guard_site"
           - "guard_ws_site.count('request_body') == 2"
 
     - name: "THEN: Compose joins the external app network on caddy only"
