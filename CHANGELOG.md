@@ -17,7 +17,7 @@ status: active
 
 ### Fixed
 
-- `make deploy-apps` now honours `CHECK=1` (`--check --diff`); it was silently applied before. A lint self-test pins it.
+- Every `make` deploy target now honours `CHECK=1` (`--check --diff`); `deploy-apps` and the others silently applied before. A lint self-test pins it.
 
 ## [9.1.0] - 2026-12-26
 

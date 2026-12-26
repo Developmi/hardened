@@ -83,7 +83,7 @@ BECOME_PROMPT_FLAG = $(if $(filter true 1 yes,$(ASK_BECOME)),--ask-become-pass,)
 VAULT_PROMPT_FLAG ?=
 
 # Unified Ansible execution parameters
-ANSIBLE_FLAGS = $(BECOME_PROMPT_FLAG) $(VAULT_PROMPT_FLAG) $(APT_FORCE_FLAG) $(ANSIBLE_OPTS) $(ANSIBLE_LIMIT_FLAG)
+ANSIBLE_FLAGS = $(BECOME_PROMPT_FLAG) $(VAULT_PROMPT_FLAG) $(APT_FORCE_FLAG) $(ANSIBLE_OPTS) $(ANSIBLE_LIMIT_FLAG) $(if $(filter 1,$(CHECK)),--check --diff)
 ANSIBLE_RUN = $(PKG) run ansible-playbook -i $(ANSIBLE_INVENTORY)
 
 ##@ 1. Toolchain & Quality
@@ -463,7 +463,7 @@ deploy-edge: ## Deploy Caddy WAF Ingress (L4) [TARGET=brain] [BACKEND=caddy]
 
 deploy-apps: ## Install the application pull machinery (L5) [TARGET=<host>]; prints the age recipient and deploy key to register
 	@$(MAKE) --no-print-directory check-config
-	$(ANSIBLE_RUN) playbooks/l5/apps-bootstrap.yml $(ANSIBLE_FLAGS) $(if $(filter 1,$(CHECK)),--check --diff)
+	$(ANSIBLE_RUN) playbooks/l5/apps-bootstrap.yml $(ANSIBLE_FLAGS)
 
 deploy-monitoring: ## Deploy exporters & full observability stack (L3)
 	@echo "=== L3: Monitoring (Exporters on all hosts + Stack on brain) ==="
@@ -495,8 +495,7 @@ run: ## Universal playbook runner [PLAYBOOK=path] [TARGET=host] [CHECK=1] [TAGS=
 	@test -f "$(PLAYBOOK)" || (echo "ERROR: Playbook not found: $(PLAYBOOK)" && exit 1)
 	$(ANSIBLE_RUN) $(PLAYBOOK) $(ANSIBLE_FLAGS) \
 		$(if $(TAGS),--tags "$(TAGS)") \
-		$(if $(SKIP_TAGS),--skip-tags "$(SKIP_TAGS)") \
-		$(if $(filter 1,$(CHECK)),--check --diff)
+		$(if $(SKIP_TAGS),--skip-tags "$(SKIP_TAGS)")
 
 validate: ## Audit compliance & OS state (read-only) [LAYER=l1|l2] [TARGET=host]
 	@echo "=== Running Security & Compliance Validation Audit ==="
@@ -629,9 +628,11 @@ check-apps: ## Self-test the app compose rules, then enforce them on apps/ (127.
 check-backup-wrapper: ## Self-test the volumes backup script: a run that backed up nothing must not exit 0
 	@bash tests/backup-wrapper/run.sh
 
-check-deploy-apps-check: ## Self-test that deploy-apps honours CHECK=1 (dry run) and does not add it otherwise
-	@$(MAKE) -n deploy-apps CHECK=1 HARDENED_CONFIG= | grep -q -- '--check --diff' || { echo "self-test: deploy-apps ignores CHECK=1"; exit 1; }
-	@! $(MAKE) -n deploy-apps HARDENED_CONFIG= | grep -q -- '--check' || { echo "self-test: deploy-apps adds --check by default"; exit 1; }
+check-deploy-apps-check: ## Self-test that the deploy targets honour CHECK=1 (dry run) and does not add it otherwise
+	@for t in deploy-apps deploy-edge deploy-engine deploy-hardening; do \
+	  $(MAKE) -n $$t CHECK=1 HARDENED_CONFIG= | grep -q -- '--check --diff' || { echo "self-test: $$t ignores CHECK=1"; exit 1; }; \
+	  ! $(MAKE) -n $$t HARDENED_CONFIG= | grep -q -- '--check' || { echo "self-test: $$t adds --check by default"; exit 1; }; \
+	done
 
 check-docker-pool: ## Self-test the Docker address pool rule, then enforce it on the L6 role defaults (private 172.16.0.0/12 only)
 	@fail=0; scripts/check-docker-pool.sh tests/docker-pool/good.yml >/dev/null || { echo "self-test: good.yml should pass"; fail=1; }; \
