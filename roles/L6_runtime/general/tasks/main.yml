@@ -118,6 +118,9 @@
       - docker-compose-plugin
     state: present
     allow_downgrade: true
+    # The packages are dpkg-held below, so a later version bump only installs
+    # when apt may change held packages; the hold task re-asserts it afterwards.
+    allow_change_held_packages: true
     lock_timeout: 600
   tags: [l6-runtime, docker, compose]
 

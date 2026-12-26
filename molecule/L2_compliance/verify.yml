@@ -421,3 +421,28 @@
           - ts.tailscale_version == '1.106.6'
           - "'tailscale_gpg_key_url_debian' not in ts"
           - "'tailscale_gpg_key_url_ubuntu' not in ts"
+
+- name: Verify the package pins can be applied to hosts that already hold them
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: "GIVEN: Read the Docker install task and the L2 playbook"
+      ansible.builtin.set_fact:
+        docker_tasks: "{{ lookup('file', playbook_dir ~ '/../../roles/L6_runtime/general/tasks/main.yml') | from_yaml }}"
+        l2_play_text: "{{ lookup('file', playbook_dir ~ '/../../playbooks/l2/hardening.yml') }}"
+
+    # The role dpkg-holds docker-ce, so the next version bump only installs when
+    # apt may change held packages (apt otherwise fails with "Held packages were
+    # changed"). Tailscale has had the same flag since it was pinned.
+    - name: "THEN: The pinned Docker install may change the packages it holds"
+      ansible.builtin.assert:
+        that:
+          - (docker_tasks | selectattr('name', 'defined') | selectattr('name', 'equalto', 'Install Docker Engine (Pinned version)') | list | first)['ansible.builtin.apt'].allow_change_held_packages | default(false)
+
+    # --tags tailscale must reach the role include, or a Tailscale-only run
+    # finishes green without installing anything.
+    - name: "THEN: The L2 role include is selectable with --tags tailscale"
+      ansible.builtin.assert:
+        that:
+          - "l2_play_text is search('(?s)include_role:\\\\s+name: L2_compliance\\\\s+apply:\\\\s+tags: \\\\[l2-compliance\\\\]\\\\s+(#[^\\\\n]*\\\\s+)*tags: \\\\[l2-compliance, tailscale\\\\]')"

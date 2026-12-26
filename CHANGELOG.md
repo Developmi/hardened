@@ -10,6 +10,13 @@ status: active
 
 ## [Unreleased]
 
+## [9.0.6] - 2026-12-26
+
+### Fixed
+
+- Moving a host to a newer pinned Docker failed with "Held packages were changed and -y was used without --allow-change-held-packages": the role holds `docker-ce` and `docker-ce-cli`, but the pinned install did not allow apt to change held packages. It does now, and the hold task still re-asserts the hold afterwards.
+- `make run PLAYBOOK=playbooks/l2/hardening.yml TAGS=tailscale` finished green without installing anything: the role include did not carry the `tailscale` tag, so only the always-tagged tasks ran (`ok=4 changed=0`). The include now carries it, so a Tailscale-only run upgrades the held package.
+
 ## [9.0.5] - 2026-12-25
 
 ### Changed
