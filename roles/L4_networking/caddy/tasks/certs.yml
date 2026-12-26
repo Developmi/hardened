@@ -185,6 +185,7 @@
     label: "{{ item.key }}"
   when:
     - _cert_expiry_map is defined
+    - item.value | length > 0  # empty when the certificate is not on the host yet (first deploy, check mode)
     - >-
       ((item.value | to_datetime('%b %d %H:%M:%S %Y %Z')) -
        (ansible_facts['date_time']['iso8601'] | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).days < 14
@@ -200,6 +201,7 @@
     label: "{{ item.key }}"
   when:
     - _cert_expiry_map is defined
+    - item.value | length > 0  # empty when the certificate is not on the host yet (first deploy, check mode)
     - >-
       ((item.value | to_datetime('%b %d %H:%M:%S %Y %Z')) -
        (ansible_facts['date_time']['iso8601'] | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).days < 1
