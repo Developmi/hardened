@@ -10,6 +10,8 @@ status: active
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-26
+
 ### Added
 
 - `apps_pull_timer_enabled` (default true): set false to install the L5 pull units but leave the timer stopped until the deploy key is registered.
