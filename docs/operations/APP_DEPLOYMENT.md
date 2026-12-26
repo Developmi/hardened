@@ -73,6 +73,9 @@ Opt-in per-site options: `allowed_paths`, `body_guard.exceptions`, `proxy_header
 and `write_timeout`, `access_log.drop_client_ip` / `redact_uri`, and the host variable
 `caddy_server_timeouts`. See `inventory/group_vars/all/ingress.yml.example`.
 
+Set `apps_pull_timer_enabled: false` to install the pull units without starting the timer
+(for example until the deploy key is registered); `make deploy-apps CHECK=1` is a dry run.
+
 `access_log.drop_client_ip` removes the client address from the access log, so CrowdSec
 cannot ban clients of that site. Use it only where that trade-off is acceptable.
 

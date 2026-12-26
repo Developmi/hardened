@@ -10,6 +10,17 @@ status: active
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-26
+
+### Added
+
+- `apps_pull_timer_enabled` (default true): set false to install the L5 pull units but leave the timer stopped until the deploy key is registered.
+- `config-template/scripts/deploy-tag.sh`: shows what changes, refuses a dirty tree, a HEAD that is not the pushed main or an unencrypted `*.sops.*` file, and signs the deploy tag only after typed confirmation.
+
+### Fixed
+
+- Every `make` deploy target now honours `CHECK=1` (`--check --diff`); `deploy-apps` and the others silently applied before. A lint self-test pins it.
+
 ## [9.1.0] - 2026-12-26
 
 ### Added

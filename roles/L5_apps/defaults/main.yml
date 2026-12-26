@@ -45,6 +45,8 @@ apps_sops_sha256:
 
 # --- Layout ------------------------------------------------------------------
 apps_state_dir: /var/lib/hardened-apps
+# false installs the units but leaves the pull timer stopped and disabled, e.g. until the deploy key is registered.
+apps_pull_timer_enabled: true
 apps_config_dir: /etc/hardened-apps
 apps_age_key_file: /etc/hardened-apps/age.key
 apps_deploy_key_file: /etc/hardened-apps/deploy_key

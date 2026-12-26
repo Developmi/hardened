@@ -30,3 +30,4 @@ Export `HARDENED_CONFIG` once in your shell to avoid repeating it.
 - Encrypt every `*.sops.*` file before committing; `make check-config` refuses it otherwise.
 - Never commit private keys, age identities, vault password files or decrypted copies.
 - Sign commits (and the deploy tag when servers follow a tag).
+- Move the deploy tag with `scripts/deploy-tag.sh` (tests: `tests/test-deploy-tag.sh`).
