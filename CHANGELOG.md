@@ -19,7 +19,9 @@ status: active
 
 ### Fixed
 
-- Every `make` deploy target now honours `CHECK=1` (`--check --diff`); `deploy-apps` and the others silently applied before. A lint self-test pins it.
+- Every `make` deploy-\* target now honours `CHECK=1` (`--check --diff`); `deploy-apps` and `deploy-lockdown` among others silently applied before. A lint self-test derives the targets from the Makefile and pins it.
+- Collections are installed from their official GitHub repositories, pinned to the exact commit of each release (including `community.library_inventory_filtering_v1`), so an Ansible Galaxy outage no longer blocks CI.
+- `deploy-tag.sh` refuses a `*.sops.*` file without SOPS metadata and at least two `ENC[` tokens (the MAC is one); a file with decrypted values can no longer be tagged.
 
 ## [9.1.0] - 2026-12-26
 
