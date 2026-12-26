@@ -452,7 +452,7 @@
     - name: "THEN: Facts are gathered by an always-tagged task, not by the implicit one"
       ansible.builtin.assert:
         that:
-          - "l2_play_text is search('(?s)gather_facts: false.*?ansible\\\\.builtin\\\\.setup:\\\\s+tags: \\\\[always\\\\]')"
+          - "l2_play_text is search('(?s)gather_facts: false.*?ansible\\\\.builtin\\\\.setup:[^\\\\n]*\\\\s+tags: \\\\[always\\\\]')"
 
     # A leftover dpkg hold on ufw aborted the purge on a host that held it.
     - name: "GIVEN: Read the nftables rules tasks"
