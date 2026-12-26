@@ -10,6 +10,10 @@ status: active
 
 ## [Unreleased]
 
+### Fixed
+
+- `make deploy-edge CHECK=1` now runs on a host that has no edge yet: the certificate expiry warning skips empty values, the bind-mount preflight and the image digest checks run only for real deploys, and the simulation stops before the containers start, since those steps need files and images a simulation cannot create.
+
 ## [9.2.0] - 2026-12-26
 
 ### Added

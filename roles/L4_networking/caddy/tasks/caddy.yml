@@ -436,6 +436,7 @@
       ansible.builtin.fail:
         msg: "Caddy image digest verification failed. Expected {{ caddy_image_digest }}."
       when:
+        - not ansible_check_mode  # check mode pulls nothing, so a host without the image would always fail
         - caddy_image_digest is defined
         - >-
           (caddy_image_info.images is not defined) or
@@ -623,6 +624,12 @@
       changed_when: false
       tags: [l4-networking, caddy]
 
+    # Everything from here on starts containers and inspects them, which a simulation cannot do
+    # (the ingress directory does not even exist yet on a first deploy).
+    - name: Stop the check-mode simulation before the containers start
+      ansible.builtin.meta: end_role
+      when: ansible_check_mode
+
     # Deploy + health check with rescue
     - name: Deploy Caddy Ingress Stack with Docker Compose
       block:
@@ -741,6 +748,7 @@
         msg: "Caddy WAF UI image digest verification failed. Expected {{ caddy_ui_image_digest }}."
       when:
         - caddy_ui_enabled | default(false) | bool
+        - not ansible_check_mode
         - caddy_ui_image_digest is defined
         - >-
           (caddy_ui_image_info.images is not defined) or
