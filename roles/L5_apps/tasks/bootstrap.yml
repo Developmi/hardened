@@ -197,8 +197,8 @@
 - name: Apps bootstrap | Enable the pull timer
   ansible.builtin.systemd:
     name: hardened-apps-pull.timer
-    enabled: true
-    state: started
+    enabled: "{{ apps_pull_timer_enabled | bool }}"
+    state: "{{ 'started' if apps_pull_timer_enabled | bool else 'stopped' }}"
     daemon_reload: "{{ _apps_units is changed }}"
   tags: [l5-apps-bootstrap]
 

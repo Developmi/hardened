@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-deploy-apps-check ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -463,7 +463,7 @@ deploy-edge: ## Deploy Caddy WAF Ingress (L4) [TARGET=brain] [BACKEND=caddy]
 
 deploy-apps: ## Install the application pull machinery (L5) [TARGET=<host>]; prints the age recipient and deploy key to register
 	@$(MAKE) --no-print-directory check-config
-	$(ANSIBLE_RUN) playbooks/l5/apps-bootstrap.yml $(ANSIBLE_FLAGS)
+	$(ANSIBLE_RUN) playbooks/l5/apps-bootstrap.yml $(ANSIBLE_FLAGS) $(if $(filter 1,$(CHECK)),--check --diff)
 
 deploy-monitoring: ## Deploy exporters & full observability stack (L3)
 	@echo "=== L3: Monitoring (Exporters on all hosts + Stack on brain) ==="
@@ -603,7 +603,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-deploy-apps-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -628,6 +628,10 @@ check-apps: ## Self-test the app compose rules, then enforce them on apps/ (127.
 
 check-backup-wrapper: ## Self-test the volumes backup script: a run that backed up nothing must not exit 0
 	@bash tests/backup-wrapper/run.sh
+
+check-deploy-apps-check: ## Self-test that deploy-apps honours CHECK=1 (dry run) and does not add it otherwise
+	@$(MAKE) -n deploy-apps CHECK=1 HARDENED_CONFIG= | grep -q -- '--check --diff' || { echo "self-test: deploy-apps ignores CHECK=1"; exit 1; }
+	@! $(MAKE) -n deploy-apps HARDENED_CONFIG= | grep -q -- '--check' || { echo "self-test: deploy-apps adds --check by default"; exit 1; }
 
 check-docker-pool: ## Self-test the Docker address pool rule, then enforce it on the L6 role defaults (private 172.16.0.0/12 only)
 	@fail=0; scripts/check-docker-pool.sh tests/docker-pool/good.yml >/dev/null || { echo "self-test: good.yml should pass"; fail=1; }; \
