@@ -1,0 +1,130 @@
+---
+# One application. Everything the compose file may run is pinned and checked first.
+- name: "Apps | {{ app.name }} | Read the compose file"
+  ansible.builtin.slurp:
+    src: "{{ apps_repo_root }}/{{ app.compose }}"
+  register: _compose_raw
+
+- name: "Apps | {{ app.name }} | Parse and check the compose file"
+  ansible.builtin.set_fact:
+    _compose_text: "{{ _compose_raw.content | b64decode }}"
+    _compose: "{{ _compose_raw.content | b64decode | from_yaml }}"
+
+- name: "Apps | {{ app.name }} | Every image is pinned by digest, nothing is built or privileged"
+  ansible.builtin.assert:
+    that:
+      - _compose.services | length > 0
+      - _compose.services.values() | selectattr('image', 'undefined') | list | length == 0
+      - _compose.services.values() | map(attribute='image') | reject('match', '^[^@\s]+@sha256:[0-9a-f]{64}$') | list | length == 0
+      - _compose.services.values() | selectattr('build', 'defined') | list | length == 0
+      - _compose.services.values() | selectattr('privileged', 'defined') | selectattr('privileged') | list | length == 0
+      - _compose.services.values() | selectattr('network_mode', 'defined') | selectattr('network_mode', 'equalto', 'host') | list | length == 0
+    fail_msg: "{{ app.name }}: images must be name@sha256:<digest>; build, privileged and network_mode host are refused"
+
+- name: "Apps | {{ app.name }} | App directory"
+  ansible.builtin.file:
+    path: "{{ apps_base_dir }}/{{ app.name }}"
+    state: directory
+    mode: "0750"
+    owner: root
+    group: root
+
+- name: "Apps | {{ app.name }} | Data directories"
+  ansible.builtin.file:
+    path: "{{ apps_base_dir }}/{{ app.name }}/{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode | default('0750') }}"
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+  loop: "{{ app.dirs | default([]) }}"
+
+- name: "Apps | {{ app.name }} | Parent directories of extra files"
+  ansible.builtin.file:
+    path: "{{ apps_base_dir }}/{{ app.name }}/{{ item.dest | dirname }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  loop: "{{ app.files | default([]) }}"
+  when: item.dest | dirname != ''
+
+- name: "Apps | {{ app.name }} | Compose file"
+  ansible.builtin.copy:
+    content: "{{ _compose_text }}"
+    dest: "{{ apps_base_dir }}/{{ app.name }}/docker-compose.yml"
+    mode: "0640"
+    owner: root
+    group: root
+
+- name: "Apps | {{ app.name }} | Extra files"
+  ansible.builtin.copy:
+    src: "{{ apps_repo_root }}/{{ item.src }}"
+    dest: "{{ apps_base_dir }}/{{ app.name }}/{{ item.dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+    owner: root
+    group: root
+  loop: "{{ app.files | default([]) }}"
+
+- name: "Apps | {{ app.name }} | Decrypt the environment with this server's age key"
+  ansible.builtin.command:
+    argv: [/usr/local/bin/sops, decrypt, --input-type, dotenv, --output-type, dotenv, "{{ apps_repo_root }}/{{ app.env_sops }}"]
+  environment:
+    SOPS_AGE_KEY_FILE: "{{ apps_age_key_file }}"
+  register: _env_sops
+  changed_when: false
+  no_log: true
+  when: app.env_sops is defined
+
+- name: "Apps | {{ app.name }} | Render .env (0600)"
+  ansible.builtin.copy:
+    content: |
+      {% for k, v in (app.env | default({})).items() %}
+      {{ k }}={{ v }}
+      {% endfor %}
+      {{ _env_sops.stdout | default('') }}
+    dest: "{{ apps_base_dir }}/{{ app.name }}/.env"
+    mode: "0600"
+    owner: root
+    group: root
+  no_log: true
+  when: app.env_sops is defined or app.env is defined
+
+- name: "Apps | {{ app.name }} | Snapshot the running containers"
+  ansible.builtin.command:
+    argv: [docker, compose, --project-directory, "{{ apps_base_dir }}/{{ app.name }}", -p, "{{ app.name }}", ps, -q]
+  register: _before
+  changed_when: false
+
+- name: "Apps | {{ app.name }} | Bring the stack up (login only for this step)"
+  block:
+    - name: "Apps | {{ app.name }} | Registry login"
+      ansible.builtin.shell: |
+        set -o pipefail
+        /usr/local/bin/sops decrypt --extract '["token"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}" \
+          | docker login {{ app.registry.server }} -u "$(/usr/local/bin/sops decrypt --extract '["username"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}")" --password-stdin
+      args:
+        executable: /bin/bash
+      environment:
+        SOPS_AGE_KEY_FILE: "{{ apps_age_key_file }}"
+      changed_when: false
+      no_log: true
+      when: app.registry is defined
+
+    - name: "Apps | {{ app.name }} | docker compose up"
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ apps_base_dir }}/{{ app.name }}", -p, "{{ app.name }}", up, -d, --remove-orphans, --wait, --wait-timeout, "180"]
+      register: _up
+      changed_when: false
+  always:
+    - name: "Apps | {{ app.name }} | Registry logout"
+      ansible.builtin.command:
+        argv: [docker, logout, "{{ app.registry.server }}"]
+      changed_when: false
+      failed_when: false
+      when: app.registry is defined
+
+- name: "Apps | {{ app.name }} | Report a change only when the containers changed"
+  ansible.builtin.command:
+    argv: [docker, compose, --project-directory, "{{ apps_base_dir }}/{{ app.name }}", -p, "{{ app.name }}", ps, -q]
+  register: _after
+  changed_when: _after.stdout_lines | sort != _before.stdout_lines | sort

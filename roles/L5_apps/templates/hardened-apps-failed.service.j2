@@ -1,0 +1,6 @@
+[Unit]
+Description=Alert: application pull failed
+
+[Service]
+Type=oneshot
+ExecStart={{ apps_alert_command }} "hardened-apps-pull failed on %H (see: journalctl -u hardened-apps-pull)"

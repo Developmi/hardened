@@ -1,0 +1,16 @@
+---
+# Installs the pull machinery for applications (ansible-core venv, sops, keys, timer).
+# Applications only: never the firewall, SSH, users or Tailscale.
+- name: "L5 | Apps pull bootstrap"
+  hosts: all
+  become: true
+  gather_facts: true
+  serial: 1
+  tasks:
+    - name: Install the pull machinery
+      ansible.builtin.include_role:
+        name: L5_apps
+        tasks_from: bootstrap
+        apply:
+          tags: [l5-apps-bootstrap]
+      tags: [l5-apps-bootstrap]

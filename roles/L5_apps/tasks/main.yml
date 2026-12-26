@@ -1,0 +1,18 @@
+---
+# Runs on the server (ansible-pull). Applications only: no firewall, SSH, users or Tailscale.
+- name: Apps | Assert the manifest is well formed
+  ansible.builtin.assert:
+    that:
+      - apps_manifest is sequence
+      - apps_manifest | map(attribute='name') | list | length == apps_manifest | map(attribute='name') | list | unique | length
+      - apps_manifest | map(attribute='name') | select('match', '^[a-z0-9][a-z0-9_-]*$') | list | length == apps_manifest | length
+    fail_msg: "apps_manifest needs unique app names matching ^[a-z0-9][a-z0-9_-]*$"
+  tags: [l5-apps]
+
+- name: Apps | Converge each application
+  ansible.builtin.include_tasks: app.yml
+  loop: "{{ apps_manifest }}"
+  loop_control:
+    loop_var: app
+    label: "{{ app.name }}"
+  tags: [l5-apps]
