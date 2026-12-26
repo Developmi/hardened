@@ -59,6 +59,9 @@
             name: L2_compliance
             apply:
               tags: [l2-compliance]
+          # Without this tag `--tags tailscale` skipped the whole role and the run
+          # ended green without touching anything.
+          tags: [l2-compliance, tailscale]
       rescue:
         - name: "L2 | Re-raise original failure"
           ansible.builtin.fail:  # yamllint disable-line rule:empty-values
