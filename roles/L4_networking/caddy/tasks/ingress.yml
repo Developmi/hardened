@@ -84,6 +84,8 @@
       {{ app_base_dir }}/ingress are executable by others,
       and {{ app_base_dir }}/ingress/Caddyfile is readable by others.
     success_msg: "Caddy bind-mount permissions are compatible with runtime access."
+  # Check mode creates nothing, so a first deploy has no ingress directory or Caddyfile to inspect yet.
+  when: not ansible_check_mode
   tags: [l4-networking, ingress]
 
 # ------------------------------------------------------------------------------
