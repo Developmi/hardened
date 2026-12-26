@@ -17,9 +17,12 @@ git fetch -q "$REMOTE" "$BRANCH"
     || die "HEAD is not the pushed $REMOTE/$BRANCH"
 
 # Every SOPS file must be encrypted; a plaintext one must never be deployed.
+# Heuristic: SOPS metadata (YAML/JSON "sops" block, or dotenv sops_mac=) plus at least two ENC[ tokens,
+# because the MAC itself is one, so a second proves some value is encrypted. check-config is the full gate.
 while IFS= read -r f; do
     case "$f" in *.example|.sops.yaml) continue ;; esac
-    { grep -q 'ENC\[' "$f" && grep -qE '(^sops:|"sops":|^sops_mac=)' "$f"; } || die "$f is not encrypted"
+    grep -qE '(^sops:|"sops":|^sops_mac=)' "$f" || die "$f is not encrypted"
+    [ "$(grep -o 'ENC\[' "$f" | wc -l)" -ge 2 ] || die "$f is not encrypted"
 done < <(git ls-files '*.sops.*')
 
 old="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)"
