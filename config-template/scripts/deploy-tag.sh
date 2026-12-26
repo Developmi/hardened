@@ -19,7 +19,7 @@ git fetch -q "$REMOTE" "$BRANCH"
 # Every SOPS file must be encrypted; a plaintext one must never be deployed.
 while IFS= read -r f; do
     case "$f" in *.example|.sops.yaml) continue ;; esac
-    grep -qE '(^sops:|"sops":|^sops_)' "$f" || die "$f is not encrypted"
+    { grep -q 'ENC\[' "$f" && grep -qE '(^sops:|"sops":|^sops_mac=)' "$f"; } || die "$f is not encrypted"
 done < <(git ls-files '*.sops.*')
 
 old="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)"

@@ -9,7 +9,7 @@ git init -q --bare "$tmp/o.git"
 git init -q -b main "$tmp/w"; cd "$tmp/w"
 git remote add origin "$tmp/o.git"
 mkdir scripts; cp "$here/scripts/deploy-tag.sh" scripts/
-echo "sops:\n  age: []" > a.sops.yml
+printf "A=ENC[AES256_GCM,data:x]\nsops_mac=ENC[x]\n" > a.sops.yml
 git add -A; git -c commit.gpgsign=false commit -qm init; git push -q origin main
 
 run() { echo "${1:-}" | bash scripts/deploy-tag.sh 2>&1 || true; }
