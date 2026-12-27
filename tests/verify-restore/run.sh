@@ -79,7 +79,9 @@ run() {
 
 run "a good SQLite snapshot restores and passes the integrity check" sqlite "$WORK/good.gz" ok
 grep -q 'integrity=ok tables=1 rows=2' "$WORK/out" || { echo "FAIL - the counts are missing from the report"; fail=1; }
-grep -q -- '--host' "$WORK/state/restic" && grep -q -- '--tag testapp' "$WORK/state/restic" || { echo "FAIL - restore must pick the latest snapshot of this app and host"; fail=1; }
+for want in '--host' '--tag testapp'; do
+    grep -q -- "$want" "$WORK/state/restic" || { echo "FAIL - restore must pick the latest snapshot of this app and host ($want)"; fail=1; }
+done
 run "a corrupt SQLite snapshot fails the check" sqlite "$WORK/bad.gz" fail
 run "a failing restore fails the check" sqlite "$WORK/good.gz" fail STUB_RESTORE_FAIL=1
 run "an app that is not on this host is skipped" sqlite "$WORK/good.gz" ok STUB_ABSENT=1
