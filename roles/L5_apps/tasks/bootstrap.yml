@@ -39,6 +39,19 @@
     group: root
   tags: [l5-apps-bootstrap]
 
+- name: Apps bootstrap | Is the venv directory there yet?
+  ansible.builtin.stat:
+    path: "{{ apps_venv_dir }}"
+  register: _apps_venv_dir
+  tags: [l5-apps-bootstrap]
+
+# Check mode creates no directory, so on a first bootstrap every later step (downloads, venv, keys, units)
+# would fail on a missing destination. Stop here; a real run, or a check on a bootstrapped host, goes on.
+- name: Apps bootstrap | Stop the simulation before steps that need the new directories
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode and not _apps_venv_dir.stat.exists
+  tags: [l5-apps-bootstrap]
+
 - name: Apps bootstrap | Hash-pinned requirements
   ansible.builtin.copy:
     src: pull-requirements.txt

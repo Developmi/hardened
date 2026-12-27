@@ -9,6 +9,9 @@ export PATH="{{ apps_venv_dir }}/venv/bin:/usr/local/bin:/usr/bin:/bin"
 export GNUPGHOME="{{ apps_state_dir }}/gnupg"
 export SOPS_AGE_KEY_FILE="{{ apps_age_key_file }}"
 export GIT_SSH_COMMAND="ssh -i {{ apps_deploy_key_file }} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile={{ apps_config_dir }}/known_hosts"
+# Ansible stages module arguments (secrets included) in its remote tmp: keep it on tmpfs.
+install -d -m 0700 "{{ apps_runtime_dir }}" "{{ apps_runtime_dir }}/ansible-tmp"
+export ANSIBLE_REMOTE_TMP="{{ apps_runtime_dir }}/ansible-tmp"
 export ANSIBLE_LOCALHOST_WARNING=False ANSIBLE_INVENTORY_UNPARSED_WARNING=False
 
 cd "{{ apps_state_dir }}"

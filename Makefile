@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-deploy-check check-seed-secrets ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -602,7 +602,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -633,6 +633,9 @@ check-deploy-check: ## Self-test: every deploy-* target passes --check --diff wi
 
 check-seed-secrets: ## Test config-template/scripts/seed-secrets.sh with throwaway age keys
 	@PATH="$(CURDIR)/$(TOOLS):$$PATH" SOPS="$(CURDIR)/$(TOOLS)/sops" AGE_KEYGEN="$(CURDIR)/$(TOOLS)/age-keygen" config-template/tests/test-seed-secrets.sh
+
+check-secret-files: ## Test the L5 secret files (owners, modes, rotation) against scratch dirs and a throwaway age key
+	@bash tests/secret-files/run.sh
 
 check-docker-pool: ## Self-test the Docker address pool rule, then enforce it on the L6 role defaults (private 172.16.0.0/12 only)
 	@fail=0; scripts/check-docker-pool.sh tests/docker-pool/good.yml >/dev/null || { echo "self-test: good.yml should pass"; fail=1; }; \

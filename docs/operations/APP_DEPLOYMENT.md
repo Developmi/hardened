@@ -55,6 +55,11 @@ repository's `.sops.yaml`, run `sops updatekeys` on the files that server must r
 the deploy key as read-only. A server with the wrong key fails at decryption and leaves the
 running app alone.
 
+An app can receive its secrets as files (`secrets_sops` in the manifest entry) instead of a `.env`:
+one 0400 file per secret under `/srv/app/<app>/secrets`, read by the container at
+`/run/secrets/<NAME>`. What this protects, the accepted risk and the steps after a suspected
+compromise are in [SECRETS.md](../security/SECRETS.md).
+
 ## Failure, rollback, schedules
 
 - A failed run exits non-zero, systemd runs `hardened-apps-failed.service` (`apps_alert_command`,
