@@ -15,6 +15,7 @@ then copy each `*.example` file to its real name and edit it.
 - `.sops.yaml`: SOPS rules and recipients (public keys only; add each server's age recipient).
 - `hosts/<hostname>.yml`, `apps/<app>/`: applications each server pulls and converges
   (compose files pinned by image digest, secrets encrypted per server).
+- `apps/<host>/<app>/secrets.spec`: the names of an app's secrets (never values); `scripts/seed-secrets.sh <host> <app>` creates or completes the encrypted files from it, asks only for what is missing and never prints a value. `--check` lists what is missing, `--replace NAME` rotates one secret. See `apps/example-app/secrets.spec.example`.
 - `local.yml`, `ansible.cfg`: the playbook `ansible-pull` runs on the servers.
 - `hardened/`: the hardened repository as a git submodule, pinned to a released tag.
 
