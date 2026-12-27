@@ -47,6 +47,7 @@ fixture_apps:
   - openwebui
   - postgresql
   - quiesce-app
+  - socket-db
   - twenty-crm
   - uptime-kuma
 

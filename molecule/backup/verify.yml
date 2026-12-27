@@ -1200,6 +1200,35 @@
         state: touch
         mode: "0644"
 
+    - name: "THEN: A db_auth socket profile deploys with its container present and no SOPS password"
+      block:
+        - name: "WHEN: Deploy the socket-db profile"
+          ansible.builtin.include_role:
+            name: L6_runtime/backup
+            tasks_from: deploy_from_profile.yml
+          loop:
+            - "{{ fixture_root }}/socket-db/profile.yml"
+      rescue:
+        - name: "THEN: A socket profile MUST NOT need a credential"
+          ansible.builtin.fail:
+            msg: "db_auth socket deploy failed: {{ ansible_failed_result.msg | default('') }}"
+
+    - name: "THEN: Stat the credential file and the unit script of the socket profile"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/restic/db-socket-db.env
+        - /usr/local/bin/backup-engine-socket-db.sh
+      register: socket_db_files
+
+    - name: "THEN: No credential file, but the engine script is deployed"
+      ansible.builtin.assert:
+        that:
+          - not socket_db_files.results[0].stat.exists
+          - socket_db_files.results[1].stat.exists
+        fail_msg: "db_auth socket must skip /etc/restic/db-socket-db.env and still deploy the engine script"
+        success_msg: "db_auth socket: no credential file, engine script deployed"
+
     # ---------------------------------------------------------------------------
     # ClickHouse adapter (task 4.7 / design Open Q2): when `clickhouse-backup`
     # is absent, the engine MUST fall back to `clickhouse-client BACKUP` and

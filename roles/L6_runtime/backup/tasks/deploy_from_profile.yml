@@ -80,13 +80,15 @@
 # The credential EnvironmentFile is rendered ONLY when the container was proven
 # present on this host (D6 host affinity). A present container with a missing or
 # empty SOPS password still fails loudly inside db_credentials.yml
-# (CRED-001/002); an absent container skips the credential entirely.
+# (CRED-001/002); an absent container skips the credential entirely. `backup.db_auth: socket`
+# (opt-in) skips it for a database reached through its local socket inside the container.
 - name: "Render per-app DB credential EnvironmentFile (D8/CRED-001..004)"
   ansible.builtin.include_tasks: db_credentials.yml
   when:
     - enable_backups | default(false) | bool
     - _p.backup is defined
     - (_p.backup.method | default(_p.backup.db_type)) in ['pg_dump', 'postgres', 'mysqldump', 'mysql']
+    - _p.backup.db_auth | default('password') != 'socket'
     - _engine_container_present | bool
   tags: [l6-runtime, backup, backup_engine, backup_creds]
 

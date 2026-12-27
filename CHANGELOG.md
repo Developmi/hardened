@@ -10,8 +10,11 @@ status: active
 
 ## [Unreleased]
 
+## [9.3.0] - 2026-12-27
+
 ### Added
 
+- Backup profiles accept `backup.db_auth: socket` (opt-in, default `password`): the engine dumps through the database's local socket inside its container and needs no `backup_db_<app>_password` in SOPS. Meant for a database whose only account is the app's own, whose password is a generated app secret. The official PostgreSQL image trusts its local socket, TCP still needs the password.
 - `config-template/scripts/seed-secrets.sh HOST APP`: one generic command to create or complete an app's SOPS-encrypted secrets from `apps/HOST/APP/secrets.spec` (names only). It asks only for what is missing (hidden), generates random values, hashes a password with a pinned image, derives values such as database URLs from their sources, keeps existing values, rotates one secret with `--replace`, and refuses to rotate those marked `immutable`. Recipients come from the `.sops.yaml` rule of the host folder; it fails with fewer than two.
 
 - L5 apps: `secrets_sops` in a manifest entry delivers each secret as its own file under `/srv/app/<app>/secrets` (0400, never in the container environment or in `docker inspect`), owned by the container user inside the user-namespace remap (`secrets_uid`). Compose reads them as file secrets. The pull run recreates the services whose secret files changed after they started. `.env` delivery still works for apps not yet moved.
