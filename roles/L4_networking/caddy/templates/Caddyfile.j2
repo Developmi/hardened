@@ -68,6 +68,16 @@
     # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
     metrics
 
+{# Paths whose URL carries a secret (emailed confirm or unsubscribe links). The WAF never writes
+   an audit entry for them and the runtime log drops the WAF logger, which prints the URL too. #}
+{% set _waf_no_audit = [] %}
+{% for _p in caddy_waf_no_audit_paths | default([]) %}{% if _p not in _waf_no_audit %}{% set _ = _waf_no_audit.append(_p) %}{% endif %}{% endfor %}
+{% for _svc in ingress_services | default([]) %}{% for _p in _svc.waf_no_audit_paths | default([]) %}{% if _p not in _waf_no_audit %}{% set _ = _waf_no_audit.append(_p) %}{% endif %}{% endfor %}{% endfor %}
+{% macro waf_no_audit_rule() %}
+{% if _waf_no_audit | length > 0 %}
+            SecRule REQUEST_URI "@rx ^(?:{{ _waf_no_audit | join('|') }})" "id:1000100,phase:1,pass,nolog,ctl:auditEngine=Off"
+{% endif %}
+{% endmacro %}
     # AU-12 (D6) | Runtime/global log → FILE (Caddy internal events, NOT access logs).
     # Contract §7: single writer per stream; promtail scrapes /data/logs/caddy.log.
     # Native rotation: roll at 30MiB, keep 5 files, max 720h (30 days) per file.
@@ -77,6 +87,9 @@
             roll_keep 5
             roll_keep_for 720h
         }
+{% if _waf_no_audit | length > 0 %}
+        exclude http.handlers.waf
+{% endif %}
         format json
     }
 
@@ -122,7 +135,7 @@
             SecAuditLog /data/logs/coraza-audit.log
             SecAuditLogFormat JSON
             SecAuditLogParts ABDFHKZ
-        `
+{{ waf_no_audit_rule() }}        `
     }
 }
 
@@ -137,7 +150,7 @@
             SecAuditLog /data/logs/coraza-audit.log
             SecAuditLogFormat JSON
             SecAuditLogParts ABDFHKZ
-        `
+{{ waf_no_audit_rule() }}        `
     }
 }
 
@@ -152,7 +165,7 @@
             SecAuditLog /data/logs/coraza-audit.log
             SecAuditLogFormat JSON
             SecAuditLogParts ABDFHKZ
-        `
+{{ waf_no_audit_rule() }}        `
     }
 }
 
@@ -243,9 +256,9 @@ import rate_limiting
 header_up Host      {host}
 header_up X-Real-IP {{ ph.real_ip | default('{remote_host}') }}
 header_up X-Request-ID {http.request.uuid}
+header_up X-Forwarded-Proto {scheme}
 {% if ph.forwarded_for is defined %}
 header_up X-Forwarded-For {{ ph.forwarded_for }}
-header_up X-Forwarded-Proto {scheme}
 {% endif %}
 {% endif %}
 header_down -Server
@@ -282,7 +295,7 @@ transport http {
             SecAuditLog /data/logs/coraza-audit.log
             SecAuditLogFormat JSON
             SecAuditLogParts ABDFHKZ
-            {% for directive in svc.waf_extra_directives %}
+{{ waf_no_audit_rule() }}            {% for directive in svc.waf_extra_directives %}
             {{ directive }}
             {% endfor %}
         `
@@ -305,7 +318,7 @@ transport http {
             roll_keep_for {{ caddy_access_log_roll_keep_for }}
         }
         {% set _al = svc.access_log | default({}) %}
-        {% if _al.drop_client_ip | default(false) or _al.redact_uri | default([]) | length > 0 %}
+        {% if _al.drop_client_ip | default(false) or _al.redact_uri | default([]) | length > 0 or _al.drop_headers | default([]) | length > 0 %}
         format filter {
             wrap json
             fields {
@@ -316,6 +329,9 @@ transport http {
                 request>headers>X-Forwarded-For delete
                 request>headers>X-Real-Ip delete
                 {% endif %}
+                {% for _h in _al.drop_headers | default([]) %}
+                request>headers>{{ _h }} delete
+                {% endfor %}
                 {% for _r in _al.redact_uri | default([]) %}
                 request>uri regexp `{{ _r.pattern }}` `{{ _r.replacement }}`
                 {% endfor %}

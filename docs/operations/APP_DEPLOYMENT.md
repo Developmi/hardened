@@ -84,6 +84,14 @@ Set `apps_pull_timer_enabled: false` to install the pull units without starting 
 `access_log.drop_client_ip` removes the client address from the access log, so CrowdSec
 cannot ban clients of that site. Use it only where that trade-off is acceptable.
 
+URLs that carry a secret (emailed confirm or unsubscribe links) need three settings together:
+`access_log.redact_uri` hides the secret in the access log, `access_log.drop_headers: [Referer]`
+drops the header that could repeat it, and `waf_no_audit_paths` (a service option, or the host
+variable `caddy_waf_no_audit_paths`) lists the path prefixes the WAF must not audit. Those requests
+are still inspected and blocked. Because the WAF prints the URL in its own log lines, which cannot be
+filtered, the runtime log leaves the WAF logger out whenever any such path is set; the audit log of
+every other route keeps the client address and the request line. Request bodies are never audited.
+
 ## Tested
 
 Disposable Debian 13 VM with the pinned Docker: first deploy, unchanged run (no restart),

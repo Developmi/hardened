@@ -51,6 +51,11 @@ caddy_external_networks: []
 # Days of Coraza audit log to keep. Caddy cannot rotate that file, so 0 leaves
 # it alone and a positive value installs a logrotate rule (copytruncate).
 caddy_audit_log_retention_days: 0
+# Request paths (regexes anchored at the start of the URI) whose URL carries a secret, such as an
+# emailed confirm or unsubscribe link. The WAF writes no audit entry for them (it still blocks), and
+# the runtime log then leaves the WAF logger out, because that logger prints the URL too. Services can
+# add their own with `waf_no_audit_paths`. Requests stay visible in the access log, with the URL redacted.
+caddy_waf_no_audit_paths: []
 # Size above which the audit log is rotated at the next logrotate run (daily), whatever its age.
 caddy_audit_log_max_size: 100M
 

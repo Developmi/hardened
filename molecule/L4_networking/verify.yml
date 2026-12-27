@@ -870,6 +870,21 @@
         that:
           - "strict_global is search('timeouts \\{\\s+read_body 10s\\s+read_header 10s\\s+write 30s\\s+idle 2m')"
 
+    - name: "THEN: Token paths never reach the WAF audit log or the runtime log, and no body is audited"
+      ansible.builtin.assert:
+        that:
+          - "edge_strict.count('SecRule REQUEST_URI \"@rx ^(?:/v1/unsubscribe/)\" \"id:1000100,phase:1,pass,nolog,ctl:auditEngine=Off\"') == edge_strict.count('SecAuditLogParts')"
+          - "edge_strict.count('SecAuditLogParts') >= 3"
+          - "edge_strict is search('exclude http\\.handlers\\.waf')"
+          - "edge_strict is not search('SecAuditLogParts [A-Z]*[CEGI]')"
+          - "edge_default is not search('exclude http\\.handlers\\.waf')"
+          - "edge_default is not search('id:1000100')"
+
+    - name: "THEN: The upstream always learns the original scheme, with or without forwarded_for"
+      ansible.builtin.assert:
+        that:
+          - "guard_ws_site is search('header_up X-Forwarded-Proto \\{scheme\\}')"
+
     - name: "THEN: The site log drops the client IP and redacts token paths, other sites keep plain JSON"
       ansible.builtin.assert:
         that:
@@ -881,6 +896,8 @@
           - "'request>uri regexp `^/v1/unsubscribe/[^/?]+` `/v1/unsubscribe/redacted`' in allow_site"
           - "'format filter' not in guard_site"
           - "'format json' in guard_site"
+          - "'request>headers>Referer delete' in allow_site"
+          - "'Referer' not in guard_site"
           - "guard_ws_site.count('request_body') == 2"
 
     - name: "THEN: Compose joins the external app network on caddy only"
