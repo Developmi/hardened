@@ -109,8 +109,7 @@
   when: app.registry is defined
 
 - name: "Apps | {{ app.name }} | Bring the stack up (login only for this step)"
-  environment:
-    DOCKER_CONFIG: "{{ apps_docker_config_dir if app.registry is defined else omit }}"
+  environment: "{{ {'DOCKER_CONFIG': apps_docker_config_dir} if app.registry is defined else {} }}"
   block:
     - name: "Apps | {{ app.name }} | Registry login"
       ansible.builtin.shell: |
@@ -124,6 +123,23 @@
       changed_when: false
       no_log: true
       when: app.registry is defined
+
+    - name: "Apps | {{ app.name }} | Services whose secret files changed after they started"
+      ansible.builtin.script:
+        cmd: "stale-secret-services.py '{{ apps_base_dir }}/{{ app.name }}' '{{ app.name }}'"
+        executable: python3
+      register: _stale_secret_services
+      changed_when: false
+      when: app.secrets_sops is defined and not ansible_check_mode
+
+    - name: "Apps | {{ app.name }} | Recreate them (a bind-mounted file keeps its old content in a running container)"
+      ansible.builtin.command:
+        argv: >-
+          {{ ['docker', 'compose', '--project-directory', apps_base_dir ~ '/' ~ app.name, '-p', app.name,
+              'up', '-d', '--force-recreate', '--no-deps', '--wait', '--wait-timeout', '180']
+             + _stale_secret_services.stdout.split() }}
+      changed_when: true
+      when: _stale_secret_services.stdout | default('') | trim | length > 0
 
     - name: "Apps | {{ app.name }} | docker compose up"
       ansible.builtin.command:

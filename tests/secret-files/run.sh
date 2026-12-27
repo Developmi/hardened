@@ -56,6 +56,21 @@ check "changed value written" "$(cat "$d/DB_PASSWORD")" pw-two
 check "file mode after replace" "$(stat -c %a "$d/DB_PASSWORD")" 400
 [ "$(find "$d" -type f ! -name DB_PASSWORD | wc -l)" -eq 0 ] || { echo "FAIL: leftover files in secrets dir"; fail=1; }
 
+# A service must be recreated when a secret file is newer than its container (stub docker, no daemon).
+mkdir -p "$tmp/bin" "$tmp/proj"
+printf 'x' >"$tmp/proj/old"; printf 'y' >"$tmp/proj/new"
+touch -d '2026-01-01 00:00:00 UTC' "$tmp/proj/old"; touch -d '2026-03-01 00:00:00 UTC' "$tmp/proj/new"
+cat >"$tmp/bin/docker" <<S
+#!/bin/sh
+case "\$*" in
+  *"config --format json"*) printf '{"secrets":{"O":{"file":"$tmp/proj/old"},"N":{"file":"$tmp/proj/new"}},"services":{"fresh":{"secrets":["O"]},"stale":{"secrets":[{"source":"N"}]},"plain":{}}}';;
+  *"ps -q"*) echo "c-\${*##* }";;
+  inspect*) echo "2026-02-01T00:00:00.123456789Z";;
+esac
+S
+chmod +x "$tmp/bin/docker"
+check "only the service with a newer secret file is stale" "$(PATH="$tmp/bin:$PATH" python3 roles/L5_apps/files/stale-secret-services.py "$tmp/proj" p)" stale
+
 [ -z "${DEBUG:-}" ] || grep -E "ERROR|fatal|msg" "$tmp/out" | head -5
 [ $fail -eq 0 ] && echo "secret-files: ok"
 exit $fail

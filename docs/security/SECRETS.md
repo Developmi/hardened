@@ -22,15 +22,22 @@ a server may be compromised. The deployment flow is in
 3. Compose mounts them as file secrets at `/run/secrets/<NAME>`. A container sees only the files
    its service lists, and the values are not in its environment or in `docker inspect`.
 
+When a secret file changes, the pull run recreates the services that mount it (a running
+container keeps the old file otherwise). A service that depends on a one-shot job, such as a
+migration, sees that job started again on every pull run, so write one-shot commands to be
+idempotent.
+
 Apps not yet moved still use `env_sops`, which renders a 0600 `.env`. Both paths coexist.
 
 ## What is protected
 
-- Git, forks, CI logs and backups never hold a plaintext value.
+- Git, forks and CI logs hold only ciphertext. The volumes backup excludes `/etc/hardened-apps`
+  (age key, deploy key), and the 0400 files under `/srv/app` are outside its default paths.
 - A compromised container reads only its own secret files, not those of its neighbours.
-- Decrypted values are not written to swap (off), core dumps (off) or the volumes backup
-  (`/etc/hardened-apps` is excluded).
-- Registry credentials and Ansible temporary files live on tmpfs only for the length of a run.
+- Swap is switched off by the L1 baseline, so a decrypted value is not paged to disk. hardened
+  does not configure core dumps: if you keep them, restrict them yourself.
+- Ansible's temporary files (which can briefly hold a value) and the registry credentials live on
+  tmpfs for the length of a run.
 - Only a signed deploy tag changes what a server converges to.
 
 ## Accepted risk
