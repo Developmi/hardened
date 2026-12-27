@@ -58,6 +58,8 @@
       - "'restic {{ restic_version }}' in restic_version_check.stdout"
     success_msg: "Restic {{ restic_version }} installed successfully on {{ ansible_hostname }}"
     fail_msg: "Restic version mismatch on {{ ansible_hostname }} - expected {{ restic_version }}"
+  # In check mode the binary is not installed and the version command is skipped, so there is nothing to assert.
+  when: not ansible_check_mode
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Clean up download artifact"
