@@ -635,7 +635,7 @@ check-seed-secrets: ## Test config-template/scripts/seed-secrets.sh with throwaw
 	@PATH="$(CURDIR)/$(TOOLS):$$PATH" SOPS="$(CURDIR)/$(TOOLS)/sops" AGE_KEYGEN="$(CURDIR)/$(TOOLS)/age-keygen" config-template/tests/test-seed-secrets.sh
 
 check-secret-files: ## Test the L5 secret files (owners, modes, rotation) against scratch dirs and a throwaway age key
-	@bash tests/secret-files/run.sh
+	@PATH="$(CURDIR)/$(TOOLS):$$PATH" SOPS="$(CURDIR)/$(TOOLS)/sops" AGE_KEYGEN="$(CURDIR)/$(TOOLS)/age-keygen" bash tests/secret-files/run.sh
 
 check-docker-pool: ## Self-test the Docker address pool rule, then enforce it on the L6 role defaults (private 172.16.0.0/12 only)
 	@fail=0; scripts/check-docker-pool.sh tests/docker-pool/good.yml >/dev/null || { echo "self-test: good.yml should pass"; fail=1; }; \
