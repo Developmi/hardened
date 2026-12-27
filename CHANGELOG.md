@@ -10,6 +10,10 @@ status: active
 
 ## [Unreleased]
 
+### Added
+
+- `config-template/scripts/seed-secrets.sh HOST APP`: one generic command to create or complete an app's SOPS-encrypted secrets from `apps/HOST/APP/secrets.spec` (names only). It asks only for what is missing (hidden), generates random values, hashes a password with a pinned image, derives values such as database URLs from their sources, keeps existing values, rotates one secret with `--replace`, and refuses to rotate those marked `immutable`. Recipients come from the `.sops.yaml` rule of the host folder; it fails with fewer than two.
+
 ### Fixed
 
 - `make deploy-edge CHECK=1` now runs on a host that has no edge yet: the certificate expiry warning skips empty values, the bind-mount preflight and the image digest checks run only for real deploys, and the simulation stops before the containers start, since those steps need files and images a simulation cannot create.
