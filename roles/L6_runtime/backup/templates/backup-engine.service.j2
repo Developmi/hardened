@@ -6,6 +6,7 @@
 [Unit]
 Description=Unified backup engine for {{ _app_name }}
 Documentation=man:restic(1)
+OnFailure=backup-engine-failed@%n.service
 
 [Service]
 Type=oneshot

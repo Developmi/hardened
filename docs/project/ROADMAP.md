@@ -211,7 +211,6 @@ This project starts at v6.0.0. Prior development history (v1.0.0 - v5.5.0) is ma
 - [ ] **Backup exclude pattern `hardened-apps`** is not anchored, and the secret-file owner assumes gid equals uid.
 - [ ] **Pull over port 443**: document `apps_repo_url: ssh://git@ssh.github.com:443/...` with its pinned host key for hosts whose outbound port 22 to GitHub is blocked.
 - [ ] **Host-level Cloudflare allowlist (optional second layer)**: the edge relies on the cloud firewall to accept 443 only from Cloudflare; the host nftables accepts 80/443 from anywhere. Add an optional nftables set of Cloudflare ranges for hosts without a provider firewall.
-- [ ] **Backup engine saves a snapshot when the dump fails**: the `pg_dump | gzip | restic backup --stdin` pipeline stores a tiny snapshot of an empty stream before the run exits non-zero. Use `restic backup --stdin-from-command` (no snapshot when the command fails) or dump to a temporary file first.
 - [ ] **Large Fleet Workload Orchestration (>20-50 nodes)**: For scale-out clusters, evolve declarative `host_vars` app assignments into dynamic discovery or cluster orchestrator catalogs (Nomad / K3s / dynamic inventory labels), avoiding per-node static declarations while preserving Restic declarative consistency hooks.
 
 ## v2 Strategic Alignment

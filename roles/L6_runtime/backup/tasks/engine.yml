@@ -117,6 +117,14 @@
     daemon_reload: true
   tags: [l6-runtime, backup, backup_engine, backup_tier1]
 
+- name: "Engine | Deploy the failure alert unit"
+  ansible.builtin.template:
+    src: backup-engine-failed@.service.j2
+    dest: "/etc/systemd/system/backup-engine-failed@.service"
+    mode: "0644"
+  notify: reload systemd
+  tags: [l6-runtime, backup, backup_engine]
+
 - name: "Engine | Normalize deployed apps list"
   ansible.builtin.set_fact:
     _deployed_apps_normalized: >-
