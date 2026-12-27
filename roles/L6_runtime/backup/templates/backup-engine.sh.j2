@@ -38,6 +38,8 @@ db_exec() {
   fi
 }
 
+# restic runs the dump in a child `bash -c`, which only sees exported functions and variables:
+# db_exec must use nothing but its arguments and the (exported) credential variable.
 export -f db_exec
 
 if [ ! -r "$RESTIC_ENV" ]; then

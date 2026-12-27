@@ -11,7 +11,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
 
 render() {
-    "$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$TEMPLATE" "$1" <<'PY'
+    "$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$TEMPLATE" <<'PY'
 import sys, jinja2
 tpl = jinja2.Template(open(sys.argv[1]).read(), keep_trailing_newline=True)
 print(tpl.render(
@@ -24,7 +24,7 @@ print(tpl.render(
 ))
 PY
 }
-render x | sed "s#/etc/restic/env#$WORK/env#g" >"$WORK/engine.sh"
+render | sed "s#/etc/restic/env#$WORK/env#g" >"$WORK/engine.sh"
 : >"$WORK/env"
 
 cat >"$WORK/bin/docker" <<'S'
@@ -33,7 +33,8 @@ case "$1" in
     inspect) exit 0 ;;
     exec)
         case "$*" in
-            *pg_dump*) if [ -n "${STUB_DUMP_FAIL:-}" ]; then echo "pg_dump: role does not exist" >&2; exit 1; fi
+            *pg_dump*) if [ -n "${STUB_EXPECT_PWD:-}" ] && [[ "$*" != *"-e PGPASSWORD"* ]]; then echo "credential not forwarded" >&2; exit 1; fi
+                       if [ -n "${STUB_DUMP_FAIL:-}" ]; then echo "pg_dump: role does not exist" >&2; exit 1; fi
                        echo "CREATE TABLE t (id int);" ;;
         esac ;;
 esac
@@ -76,6 +77,7 @@ run() {
 run "a good dump is stored" ok
 gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q 'CREATE TABLE' || { echo "FAIL - the stored dump is not the gzip of the SQL"; fail=1; }
 run "a failing dump fails the run and stores no snapshot" fail STUB_DUMP_FAIL=1
+run "the password variable still reaches the dump through the restic child" ok PGPASSWORD=secret STUB_EXPECT_PWD=1
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

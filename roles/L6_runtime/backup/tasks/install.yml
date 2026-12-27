@@ -48,7 +48,7 @@
 
 - name: "Extract Restic binary (bz2 via shell - unarchive module lacks native bz2 support)"  # noqa: command-instead-of-shell
   ansible.builtin.shell:
-    cmd: "bunzip2 -c /tmp/restic_{{ restic_version }}_linux_{{ restic_arch }}.bz2 > {{ restic_install_path }}.new && mv {{ restic_install_path }}.new {{ restic_install_path }}"
+    cmd: "bunzip2 -c /tmp/restic_{{ restic_version }}_linux_{{ restic_arch }}.bz2 > {{ restic_install_path }}.new && chmod 0755 {{ restic_install_path }}.new && mv {{ restic_install_path }}.new {{ restic_install_path }}"
   when: restic_install_needed | bool
   tags: [l6-runtime, stack_backup, restic]
 

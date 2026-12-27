@@ -123,7 +123,7 @@
     dest: "/etc/systemd/system/backup-engine-failed@.service"
     mode: "0644"
   notify: reload systemd
-  tags: [l6-runtime, backup, backup_engine]
+  tags: [l6-runtime, backup, backup_engine, backup_tier1]
 
 - name: "Engine | Normalize deployed apps list"
   ansible.builtin.set_fact:
