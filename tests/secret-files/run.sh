@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016
 # Secret files of the L5 apps role (tasks/secret_files.yml) against scratch directories,
 # a throwaway age key and fake values. Runs unprivileged, so ownership is checked as computed ids.
 set -uo pipefail
