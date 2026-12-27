@@ -902,6 +902,7 @@
           - "'coraza-audit.log {' in edge_logrotate"
           - "'rotate 90' in edge_logrotate"
           - "'maxage 90' in edge_logrotate"
+          - "'maxsize 100M' in edge_logrotate"
           - "'copytruncate' in edge_logrotate"
 
     # --- external network preflight (docker stubbed: no daemon needed) ---------
