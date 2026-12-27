@@ -10,6 +10,13 @@ status: active
 
 ## [Unreleased]
 
+## [9.4.0] - 2026-12-27
+
+### Added
+
+- `make check-config` refuses a repeated key in the private configuration's YAML files. YAML keeps the last of two equal keys, so a line added next to an old one can be silently overridden.
+- The Molecule workflow has a `Molecule result` job that always runs and fails when the scenario selection or any scenario fails, so it can be a required check even when a change selects no scenario. A change under `roles/_shared/` now runs every scenario.
+
 ### Changed
 
 - The Caddy edge no longer sends `preload` in `Strict-Transport-Security`. The value comes from `caddy_hsts_header` (default `max-age=31536000; includeSubDomains`); set it to add `preload` once the domain is meant for a preload list.
