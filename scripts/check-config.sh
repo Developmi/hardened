@@ -4,7 +4,10 @@
 #   2. no private key material or plaintext secret staging files are present;
 #   3. .sops.yaml exists and carries no placeholder recipient;
 #   4. no plain YAML file repeats a key (YAML keeps the last one, so an added line can be silently overridden);
-#   5. warns when the hardened version pinned by the private repository (git submodule
+#   5. every host that sets its own `restic_r2_bucket` (inventory/host_vars/<host>.yml) has a bucket no other
+#      host uses, and a SOPS file next to it (<host>.sops.yml) that holds the bucket's own credentials
+#      (only key names are read, never values);
+#   6. warns when the hardened version pinned by the private repository (git submodule
 #      "hardened") differs from this checkout (errors with STRICT_VERSION=1).
 # Usage: scripts/check-config.sh /path/to/private-repo
 set -uo pipefail
@@ -50,6 +53,28 @@ if [ "${#dup_files[@]}" -gt 0 ]; then
         [ -n "$yl" ] || fail "yaml check: yamllint failed without output"
     fi
 fi
+
+HV="$CONFIG/inventory/host_vars"
+declare -A bucket_owner=()
+for f in "$HV"/*.yml; do
+    [ -f "$f" ] || continue
+    case "$f" in *.sops.yml) continue ;; esac
+    host=$(basename "$f" .yml)
+    b=$(sed -n 's/^restic_r2_bucket:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$f" | tr -d "\"'")
+    [ -n "$b" ] || continue
+    if [ -n "${bucket_owner[$b]:-}" ]; then
+        fail "hosts ${bucket_owner[$b]} and $host share the backup bucket '$b': each host needs its own"
+    fi
+    bucket_owner[$b]=$host
+    sf="$HV/$host.sops.yml"
+    if [ ! -f "$sf" ]; then
+        fail "host $host sets its own backup bucket but inventory/host_vars/$host.sops.yml does not exist"
+        continue
+    fi
+    for k in restic_r2_access_key_id restic_r2_secret_access_key; do
+        grep -q "^$k:" "$sf" || fail "inventory/host_vars/$host.sops.yml has no $k: a host with its own bucket needs its own credentials"
+    done
+done
 
 if [ ! -f "$CONFIG/.sops.yaml" ]; then
     fail ".sops.yaml is missing in the private repository"

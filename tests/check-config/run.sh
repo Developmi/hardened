@@ -33,4 +33,28 @@ check "a check that could not run is a failure, not a pass" nonzero
 ENVX=()
 printf 'a: [\n' >"$WORK/hosts/broken.yml"
 check "a YAML syntax error is refused" nonzero
+
+# Per-host backup buckets: one bucket per host, with that host's own credentials in its own SOPS file.
+HV="$WORK/inventory/host_vars"; mkdir -p "$HV"; rm -f "$WORK/hosts/broken.yml"
+AGE_PUB=$("$ROOT/tools/bin/age-keygen" 2>/dev/null | sed -n 's/^# public key: //p')
+printf 'creation_rules:\n  - age: %s\n' "$AGE_PUB" >"$WORK/.sops.yaml"
+host_creds() { # host [extra key=value ...]: an encrypted host file with the two bucket keys
+    local h=$1; shift
+    printf 'restic_r2_access_key_id: fake-id\nrestic_r2_secret_access_key: fake-secret\n' >"$HV/$h.plain"
+    for kv in "$@"; do printf '%s\n' "$kv" >>"$HV/$h.plain"; done
+    "$ROOT/tools/bin/sops" --encrypt --age "$AGE_PUB" --input-type yaml --output-type yaml "$HV/$h.plain" >"$HV/$h.sops.yml"; rm "$HV/$h.plain"
+}
+printf 'restic_r2_bucket: bucket-a\n' >"$HV/host-a.yml"; host_creds host-a
+printf 'restic_r2_bucket: bucket-b\n' >"$HV/host-b.yml"; host_creds host-b
+check "hosts with their own bucket and credentials pass" 0
+printf 'restic_r2_bucket: bucket-a\n' >"$HV/host-b.yml"
+check "two hosts sharing a bucket are refused" nonzero
+grep -q 'bucket-a' "$WORK/out" || { echo "FAIL - the refusal does not name the bucket"; fail=1; }
+printf 'restic_r2_bucket: bucket-b\n' >"$HV/host-b.yml"; rm "$HV/host-b.sops.yml"
+check "a host with its own bucket and no SOPS file is refused" nonzero
+grep -q 'host-b' "$WORK/out" || { echo "FAIL - the refusal does not name the host"; fail=1; }
+printf 'restic_password_host_b: fake\n' >"$HV/host-b.plain"
+"$ROOT/tools/bin/sops" --encrypt --age "$AGE_PUB" --input-type yaml --output-type yaml "$HV/host-b.plain" >"$HV/host-b.sops.yml"; rm "$HV/host-b.plain"
+check "a host SOPS file without the bucket credentials is refused" nonzero
+grep -q 'fake' "$WORK/out" && { echo "FAIL - the output leaks a value"; fail=1; }
 exit "$fail"
