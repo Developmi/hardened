@@ -139,6 +139,10 @@ backup:
 
 The engine opens the file read-only inside the container and takes a consistent copy with the SQLite backup API, so a live WAL database is safe to copy. The copy must pass `PRAGMA integrity_check` before it is compressed and stored; if the file is missing or damaged, no snapshot is stored and the run fails. After a successful run the engine prunes that app's snapshots older than `retention_within` (`restic forget --keep-within --group-by host,tags --prune`; stdin snapshots have unique paths, so grouping by path would keep them all). A failed run never prunes. The image must ship `python3` 3.11 or newer. To restore, `gunzip` the snapshot into a new file.
 
+### 2.3 Restore check
+
+`make verify-restore TARGET=<host>` restores the latest snapshot of every `sqlite`, `pg_dump` and `postgres` app on the host into a private scratch directory (mode 0700) and proves it is readable: SQLite must pass `PRAGMA integrity_check`; a PostgreSQL dump is loaded into a disposable container of the same image that has no network and publishes no port. It prints counts only (tables and rows), never data, never touches the live database, always deletes the restored copy and the container, and exits non-zero if any app fails. Deploy it with `make deploy-backup-engine`; run it after the first snapshot of a new repository and before relying on a bucket change.
+
 Apps with `db_type: none` or `db_type: custom` deploy no unit and raise no error.
 The app name is **derived from the profile directory path**
 (`apps/<name>/profile.yml` → `<name>`), validated against `^[a-z0-9_-]+$` before

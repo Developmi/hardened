@@ -1,0 +1,48 @@
+---
+# ==============================================================================
+# Developmi Hardened | L6 Restore check (on demand, read-only)
+# ==============================================================================
+# Restores the latest snapshot of every backed-up app on the host into a private
+# scratch directory, proves it is readable (SQLite integrity check, PostgreSQL
+# loaded into a disposable container without network), prints counts only and
+# deletes the copy. The live databases are never touched. Fails when any app fails.
+# Usage: make verify-restore TARGET=<host>
+# ==============================================================================
+
+- name: "L6 | Restore check"
+  hosts: all
+  gather_facts: false
+  become: true
+  tags: [l6-runtime, backup, verify_restore]
+  tasks:
+    - name: "Find the restore check scripts deployed by the engine"
+      ansible.builtin.find:
+        paths: /usr/local/bin
+        patterns: "backup-verify-restore-*.sh"
+      register: _verify_scripts
+
+    - name: "Stop when this host has nothing to verify"
+      ansible.builtin.fail:
+        msg: "No backup-verify-restore-*.sh on this host: run make deploy-backup-engine first, or backups are disabled here."
+      when: _verify_scripts.files | length == 0
+
+    - name: "Restore and check each app (counts only)"
+      ansible.builtin.command: "{{ item.path }}"
+      loop: "{{ _verify_scripts.files | sort(attribute='path') }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: _verify_results
+      changed_when: false
+      failed_when: false
+
+    - name: "Report"
+      ansible.builtin.debug:
+        msg: "{{ item.stdout_lines | default([]) }}"
+      loop: "{{ _verify_results.results }}"
+      loop_control:
+        label: "{{ item.item.path | basename }}"
+
+    - name: "Fail when any app did not restore cleanly"
+      ansible.builtin.fail:
+        msg: "Restore check FAILED for: {{ _verify_results.results | rejectattr('rc', 'equalto', 0) | map(attribute='item.path') | map('basename') | list }}"
+      when: _verify_results.results | rejectattr('rc', 'equalto', 0) | list | length > 0

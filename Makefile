@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-check-mode-reads check-config-tests check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -602,7 +602,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -630,6 +630,13 @@ check-backup-wrapper: ## Self-test the volumes backup script: a run that backed 
 
 check-backup-engine: ## Self-test the backup engine: a failing database dump must store no snapshot
 	@bash tests/backup-engine/run.sh
+
+check-verify-restore: ## Self-test the restore check: counts only, scratch copy always deleted
+	@bash tests/verify-restore/run.sh
+
+verify-restore: ## Restore the latest backup of every app on a host and check it (read-only) TARGET=<host>
+	@test -n "$(TARGET)" || { echo "usage: make verify-restore TARGET=<host>" >&2; exit 2; }
+	$(ANSIBLE_RUN) playbooks/l6/verify-restore.yml $(ANSIBLE_FLAGS)
 
 check-waf-privacy: ## Run the pinned caddy-waf image: token URLs and bodies must never reach the audit or runtime log
 	@bash tests/waf-privacy/run.sh

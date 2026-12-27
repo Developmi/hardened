@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# On-demand restore check for "{{ _app_name }}" (`make verify-restore TARGET=<host>`).
+# Managed by Ansible: roles/L6_runtime/backup/templates/verify-restore.sh.j2
+# DO NOT EDIT. Redeploy with `make deploy-backup-engine`.
+#
+#   * restores the LATEST snapshot of this app and host into a private scratch directory;
+#   * proves it is readable: SQLite integrity check, or the dump loaded into a disposable
+#     PostgreSQL container that has no network and publishes no port;
+#   * never touches the live database or its container;
+#   * prints counts only, never data;
+#   * always deletes the restored copy and the disposable container; exits non-zero on failure.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+umask 077
+
+readonly APP="{{ _app_name }}"
+readonly CONTAINER="{{ _p.backup.db_container | default(_app_name) }}"
+readonly RESTIC_ENV="/etc/restic/env"
+readonly VERIFY_ROOT="{{ backup_restore_verify_root }}"
+{% if _p.backup.method | default('') == 'sqlite' %}
+readonly METHOD="sqlite"
+{% else %}
+readonly METHOD="postgres"
+readonly DB_NAME="{{ _p.backup.db_name }}"
+readonly DB_USER="{{ _p.backup.db_user | default('postgres') }}"
+{% endif %}
+
+log() { printf '%s verify-restore[%s]: %s\n' "$(date -Is)" "$APP" "$*" >&2; }
+fail() { log "FAILED: $*"; exit 1; }
+
+if [ ! -r "$RESTIC_ENV" ]; then fail "$RESTIC_ENV not readable - run deploy-backup-engine first"; fi
+# shellcheck source=/dev/null
+set -a; . "$RESTIC_ENV"; set +a
+export RESTIC_REPOSITORY="{{ restic_appdata_repo_url }}"
+
+if ! docker inspect "$CONTAINER" >/dev/null 2>&1; then
+  log "container '$CONTAINER' absent on $(hostname -s); nothing to verify"
+  exit 0
+fi
+
+install -d -m 0700 "$VERIFY_ROOT"
+SCRATCH="$(mktemp -d "$VERIFY_ROOT/verify-XXXXXX")"
+DISPOSABLE=""
+cleanup() {
+  [ -z "$DISPOSABLE" ] || docker rm -f "$DISPOSABLE" >/dev/null 2>&1 || true
+  rm -rf "$SCRATCH"
+}
+trap cleanup EXIT
+
+restic restore latest --target "$SCRATCH" --tag "$APP" --host "$(hostname -s)" >/dev/null 2>&1 \
+  || fail "restic restore of the latest snapshot failed"
+DUMP="$(find "$SCRATCH" -type f -name '*.gz' | head -n 1)"
+[ -n "$DUMP" ] || fail "the snapshot holds no database copy"
+gzip -t "$DUMP" 2>/dev/null || fail "the stored copy is not a valid gzip file"
+
+{% if _p.backup.method | default('') == 'sqlite' %}
+gunzip -c "$DUMP" >"$SCRATCH/restored.db" || fail "could not decompress the copy"
+COUNTS="$(python3 -I - "$SCRATCH/restored.db" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+if c.execute("pragma integrity_check").fetchone()[0] != "ok":
+    sys.exit("integrity_check failed")
+tables = [r[0] for r in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'")]
+rows = sum(c.execute('select count(*) from "%s"' % t.replace('"', '""')).fetchone()[0] for t in tables)
+print("integrity=ok tables=%d rows=%d" % (len(tables), rows))
+PY
+)" || fail "the restored SQLite copy is damaged"
+{% else %}
+[[ "$DB_NAME" =~ ^[A-Za-z0-9_]+$ && "$DB_USER" =~ ^[A-Za-z0-9_]+$ ]] || fail "unsafe database or role name"
+IMAGE="$(docker inspect --format '{% raw %}{{.Config.Image}}{% endraw %}' "$CONTAINER")"
+DISPOSABLE="verify-restore-${APP}-$$"
+docker run -d --name "$DISPOSABLE" --network none --security-opt no-new-privileges:true \
+  --memory 1g -e POSTGRES_HOST_AUTH_METHOD=trust "$IMAGE" >/dev/null || fail "could not start the disposable database"
+# The image restarts its server once after the first start-up: wait for the second "ready" line.
+ready=0
+for _ in $(seq 60); do
+  [ "$(docker logs "$DISPOSABLE" 2>&1 | grep -c 'ready to accept connections')" -ge 2 ] && { ready=1; break; }
+  sleep 1
+done
+[ "$ready" -eq 1 ] || fail "the disposable database did not start"
+psql_in() { docker exec -i "$DISPOSABLE" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
+psql_in -c "CREATE ROLE \"$DB_USER\" SUPERUSER" >/dev/null 2>&1 || true
+psql_in -c "CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_USER\"" >/dev/null || fail "could not create the target database"
+gunzip -c "$DUMP" | psql_in -d "$DB_NAME" >/dev/null 2>&1 || fail "the dump does not load into PostgreSQL"
+RAW="$(docker exec "$DISPOSABLE" psql -U postgres -d "$DB_NAME" -tA -c \
+  "select count(*), coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, tablename), false, true, '')))[1]::text::bigint), 0) from pg_tables where schemaname not in ('pg_catalog','information_schema')")" \
+  || fail "could not count the restored rows"
+COUNTS="loaded=ok tables=${RAW%%|*} rows=${RAW##*|}"
+{% endif %}
+
+echo "verify-restore[$APP]: $COUNTS"
+log "OK: latest snapshot restored and checked; the restored copy is deleted"

@@ -1249,6 +1249,7 @@
         - /etc/restic/db-sqlite-app.env
         - /usr/local/bin/backup-engine-sqlite-app.sh
         - /etc/systemd/system/backup-engine-sqlite-app.timer
+        - /usr/local/bin/backup-verify-restore-sqlite-app.sh
       register: sqlite_app_files
 
     - name: "THEN: Read the sqlite engine script and timer"
@@ -1265,6 +1266,7 @@
           - not sqlite_app_files.results[0].stat.exists
           - sqlite_app_files.results[1].stat.exists
           - sqlite_app_files.results[2].stat.exists
+          - sqlite_app_files.results[3].stat.exists
           - "'backup_sqlite \"/data/records.db\" \"30d\"' in (sqlite_app_text.results[0].content | b64decode)"
           - "'*-*-* *:17:00' in (sqlite_app_text.results[1].content | b64decode)"
         fail_msg: "sqlite profile: expected no credential file, a backup_sqlite engine and an hourly timer"
