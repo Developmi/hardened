@@ -54,7 +54,7 @@ jobs:
           changed=$(git diff --name-only "$BASE_SHA"...HEAD)
           pick=()
           add() { printf '%s\n' "$changed" | grep -qE "$2" && pick+=("$1"); return 0; }
-          if printf '%s\n' "$changed" | grep -qE '^(molecule/_shared/|pyproject.toml|uv.lock|requirements.yml|\.github/workflows/molecule.yml)'; then
+          if printf '%s\n' "$changed" | grep -qE '^(molecule/_shared/|roles/_shared/|pyproject.toml|uv.lock|requirements.yml|\.github/workflows/molecule.yml)'; then
             echo "scenarios=$all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -94,3 +94,20 @@ jobs:
         env:
           SCENARIO: ${{ matrix.scenario }}
         run: make test LAYER="$SCENARIO"
+
+  # One check that always runs, so it can be required: the scenario jobs above are skipped when the
+  # change touches no role they cover, and a skipped required check blocks the merge forever.
+  result:
+    name: Molecule result
+    needs: [detect, molecule]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail when the selection or any scenario failed
+        env:
+          DETECT: ${{ needs.detect.result }}
+          SCENARIOS: ${{ needs.molecule.result }}
+        run: |
+          [ "$DETECT" = success ] || { echo "::error::scenario selection: $DETECT"; exit 1; }
+          case "$SCENARIOS" in success|skipped) ;; *) echo "::error::scenarios: $SCENARIOS"; exit 1 ;; esac
