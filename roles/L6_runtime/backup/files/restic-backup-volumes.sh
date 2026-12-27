@@ -49,7 +49,7 @@ while IFS= read -r BACKUP_PATH; do
     # accepted the stream.
     tar czf - \
         --exclude='*.key' --exclude='.env' --exclude='*.pem' \
-        --exclude='*credentials*' --exclude='*secret*' \
+        --exclude='*credentials*' --exclude='*secret*' --exclude='hardened-apps' \
         --ignore-failed-read --warning=no-file-changed \
         -C "$PARENT" "$BASENAME" 2>/dev/null | \
         restic backup --stdin --stdin-filename "${SAFE_NAME}.tar.gz" \

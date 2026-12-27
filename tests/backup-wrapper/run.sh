@@ -13,7 +13,7 @@ echo hello >"$WORK/data/file"
 cat >"$WORK/bin/restic" <<'S'
 #!/usr/bin/env bash
 case "$1" in
-    backup) cat >/dev/null; exit "${STUB_BACKUP_EXIT:-0}" ;;
+    backup) cat >"${STUB_CAPTURE:-/dev/null}"; exit "${STUB_BACKUP_EXIT:-0}" ;;
     forget) exit "${STUB_FORGET_EXIT:-0}" ;;
 esac
 S
@@ -41,6 +41,13 @@ printf '%s/data\n' "$WORK" >"$WORK/paths.conf"
 run "backs up an existing path" 0
 run "restic backup failure fails the run" nonzero STUB_BACKUP_EXIT=1
 run "a failing forget does not fail the run" 0 STUB_FORGET_EXIT=1
+
+# The apps machinery keeps its deploy key (no .key suffix) in /etc/hardened-apps: it must stay out of the archive.
+mkdir -p "$WORK/data/hardened-apps"
+echo k >"$WORK/data/hardened-apps/deploy_key"; echo n >"$WORK/data/hardened-apps/known_hosts"
+run "archive is written for the exclusion check" 0 STUB_CAPTURE="$WORK/archive.tgz"
+if tar tzf "$WORK/archive.tgz" | grep -q hardened-apps; then echo "FAIL - hardened-apps is in the archive"; fail=1; else echo "ok   - hardened-apps stays out of the archive"; fi
+tar tzf "$WORK/archive.tgz" | grep -q '/file$' || { echo "FAIL - ordinary files must still be archived"; fail=1; }
 
 rm "$WORK/paths.conf"
 run "missing config means nothing was backed up" nonzero

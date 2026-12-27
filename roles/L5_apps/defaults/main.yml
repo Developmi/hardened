@@ -38,6 +38,7 @@ apps_uv_version: 0.13.10        # tools/versions.mk
 apps_uv_sha256:
   amd64: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
   arm64: 14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2
+apps_sops_bin: /usr/local/bin/sops
 apps_sops_version: v3.13.3
 apps_sops_sha256:
   amd64: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
@@ -49,6 +50,10 @@ apps_state_dir: /var/lib/hardened-apps
 apps_pull_timer_enabled: true
 apps_config_dir: /etc/hardened-apps
 apps_age_key_file: /etc/hardened-apps/age.key
+# tmpfs: the registry login and Ansible's temporary files never reach the disk.
+apps_runtime_dir: /run/hardened-apps
+apps_docker_config_dir: "{{ apps_runtime_dir }}/docker"
+apps_secret_chown: true   # false only in tests that run unprivileged
 apps_deploy_key_file: /etc/hardened-apps/deploy_key
 
 # --- Converge (tasks/main.yml, run by ansible-pull) ---------------------------
@@ -59,6 +64,8 @@ apps_deploy_key_file: /etc/hardened-apps/deploy_key
 #     env: {KEY: value}                          # optional, non-secret values
 #     files: [{src: apps/myapp/conf/x.conf, dest: conf/x.conf, mode: "0644"}]
 #     dirs:  [{path: data, owner: "10001", group: "10001", mode: "0750"}]
+#     secrets_sops: apps/myapp/secrets.sops.env   # optional, dotenv: each key becomes secrets/<KEY> (0400), mount it with Compose secrets
+#     secrets_uid: {default: 0, DB_PASSWORD: 70}  # optional: container uid that reads each file (remapped under userns-remap)
 #     registry: {server: ghcr.io, sops_file: apps/myapp/registry.sops.yaml}   # keys: username, token
 apps_manifest: []
 apps_repo_root: "{{ playbook_dir }}"

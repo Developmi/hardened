@@ -67,7 +67,7 @@
 
 - name: "Apps | {{ app.name }} | Decrypt the environment with this server's age key"
   ansible.builtin.command:
-    argv: [/usr/local/bin/sops, decrypt, --input-type, dotenv, --output-type, dotenv, "{{ apps_repo_root }}/{{ app.env_sops }}"]
+    argv: ["{{ apps_sops_bin }}", decrypt, --input-type, dotenv, --output-type, dotenv, "{{ apps_repo_root }}/{{ app.env_sops }}"]
   environment:
     SOPS_AGE_KEY_FILE: "{{ apps_age_key_file }}"
   register: _env_sops
@@ -89,19 +89,33 @@
   no_log: true
   when: app.env_sops is defined or app.env is defined
 
+- name: "Apps | {{ app.name }} | Secret files (one root-owned 0400 file per secret)"
+  ansible.builtin.include_tasks: secret_files.yml
+  when: app.secrets_sops is defined
+
 - name: "Apps | {{ app.name }} | Snapshot the running containers"
   ansible.builtin.command:
     argv: [docker, compose, --project-directory, "{{ apps_base_dir }}/{{ app.name }}", -p, "{{ app.name }}", ps, -q]
   register: _before
   changed_when: false
 
+- name: "Apps | {{ app.name }} | Private Docker config on tmpfs (the registry token never touches the disk)"
+  ansible.builtin.file:
+    path: "{{ apps_docker_config_dir }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+  when: app.registry is defined
+
 - name: "Apps | {{ app.name }} | Bring the stack up (login only for this step)"
+  environment: "{{ {'DOCKER_CONFIG': apps_docker_config_dir} if app.registry is defined else {} }}"
   block:
     - name: "Apps | {{ app.name }} | Registry login"
       ansible.builtin.shell: |
         set -o pipefail
-        /usr/local/bin/sops decrypt --extract '["token"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}" \
-          | docker login {{ app.registry.server }} -u "$(/usr/local/bin/sops decrypt --extract '["username"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}")" --password-stdin
+        {{ apps_sops_bin }} decrypt --extract '["token"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}" \
+          | docker login {{ app.registry.server }} -u "$({{ apps_sops_bin }} decrypt --extract '["username"]' "{{ apps_repo_root }}/{{ app.registry.sops_file }}")" --password-stdin
       args:
         executable: /bin/bash
       environment:
@@ -109,6 +123,23 @@
       changed_when: false
       no_log: true
       when: app.registry is defined
+
+    - name: "Apps | {{ app.name }} | Services whose secret files changed after they started"
+      ansible.builtin.script:
+        cmd: "stale-secret-services.py '{{ apps_base_dir }}/{{ app.name }}' '{{ app.name }}'"
+        executable: python3
+      register: _stale_secret_services
+      changed_when: false
+      when: app.secrets_sops is defined and not ansible_check_mode
+
+    - name: "Apps | {{ app.name }} | Recreate them (a bind-mounted file keeps its old content in a running container)"
+      ansible.builtin.command:
+        argv: >-
+          {{ ['docker', 'compose', '--project-directory', apps_base_dir ~ '/' ~ app.name, '-p', app.name,
+              'up', '-d', '--force-recreate', '--no-deps', '--wait', '--wait-timeout', '180']
+             + _stale_secret_services.stdout.split() }}
+      changed_when: true
+      when: _stale_secret_services.stdout | default('') | trim | length > 0
 
     - name: "Apps | {{ app.name }} | docker compose up"
       ansible.builtin.command:

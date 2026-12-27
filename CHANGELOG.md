@@ -14,8 +14,17 @@ status: active
 
 - `config-template/scripts/seed-secrets.sh HOST APP`: one generic command to create or complete an app's SOPS-encrypted secrets from `apps/HOST/APP/secrets.spec` (names only). It asks only for what is missing (hidden), generates random values, hashes a password with a pinned image, derives values such as database URLs from their sources, keeps existing values, rotates one secret with `--replace`, and refuses to rotate those marked `immutable`. Recipients come from the `.sops.yaml` rule of the host folder; it fails with fewer than two.
 
+- L5 apps: `secrets_sops` in a manifest entry delivers each secret as its own file under `/srv/app/<app>/secrets` (0400, never in the container environment or in `docker inspect`), owned by the container user inside the user-namespace remap (`secrets_uid`). Compose reads them as file secrets. The pull run recreates the services whose secret files changed after they started. `.env` delivery still works for apps not yet moved.
+- `docs/security/SECRETS.md`: what the secret handling protects, the accepted risk and the response steps for a suspected compromise.
+
+### Changed
+
+- The L5 pull run keeps its Docker registry credentials and Ansible temporary files in a private tmpfs under `/run/hardened-apps`, so they never reach the disk (both the remote and local Ansible temp directories).
+- The volumes backup excludes `/etc/hardened-apps` (deploy key and age key).
+
 ### Fixed
 
+- `make deploy-apps CHECK=1` completes on a host that has no L5 bootstrap yet.
 - `make deploy-edge CHECK=1` now runs on a host that has no edge yet: the certificate expiry warning skips empty values, the bind-mount preflight and the image digest checks run only for real deploys, and the simulation stops before the containers start, since those steps need files and images a simulation cannot create.
 
 ## [9.2.0] - 2026-12-26
