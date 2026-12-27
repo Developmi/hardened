@@ -140,7 +140,7 @@ header {
 -X-Powered-By
 -X-AspNet-Version
 # HTTP Security Headers
-Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security "max-age=31536000; includeSubDomains"
 X-Content-Type-Options "nosniff"
 X-Frame-Options "DENY"
 Referrer-Policy "strict-origin-when-cross-origin"
@@ -217,7 +217,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -250,7 +250,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -283,7 +283,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -313,7 +313,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -345,7 +345,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -393,7 +393,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
@@ -436,7 +436,7 @@ protocols tls1.2 tls1.3
 }
 # SC-7 / SC-23 | Per-service security headers
 header {
-Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server

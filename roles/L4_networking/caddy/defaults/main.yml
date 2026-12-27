@@ -54,6 +54,10 @@ caddy_audit_log_retention_days: 0
 
 # Memory limit of the edge container. Coraza buffers request bodies in RAM, so
 # raise it per host when SecRequestBodyLimit allows large uploads.
+# Strict-Transport-Security value sent by every site. "preload" is left out on purpose: it
+# only matters after submitting the apex to a preload list, which is hard to undo.
+caddy_hsts_header: "max-age=31536000; includeSubDomains"
+
 caddy_memory_limit: 1G
 
 # CPU limit of the edge container (for example "1.0"). Empty leaves it unlimited.
