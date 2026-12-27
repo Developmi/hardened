@@ -145,6 +145,40 @@ backup_db() {
   esac
 }
 
+# SQLite (design: online copy, never a raw file copy). The copy runs INSIDE the container with the
+# database opened read-only: the sqlite3 backup API takes a consistent snapshot of a live WAL
+# database, the copy must pass `integrity_check`, and only then is it streamed out. Any failure
+# stores no snapshot (`--stdin-from-command`) and skips pruning, so a broken run never costs history.
+read -r -d '' SQLITE_PY <<'PY' || true
+import sqlite3, sys
+src = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+mem = sqlite3.connect(":memory:")
+src.backup(mem)
+if mem.execute("pragma integrity_check").fetchone()[0] != "ok":
+    sys.exit("integrity_check failed")
+sys.stdout.buffer.write(mem.serialize())
+PY
+export SQLITE_PY
+
+backup_sqlite() {
+  local db_path="$1" within="$2"
+  if ! [[ "$db_path" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+    log "FATAL: db_path '$db_path' must be an absolute path of letters, digits and . _ / -"
+    exit 1
+  fi
+  if ! [[ "$within" =~ ^([0-9]+[ymwdh])+$ ]]; then
+    log "FATAL: retention_within '$within' is not a restic duration such as 30d"
+    exit 1
+  fi
+  restic backup --stdin-from-command \
+    --stdin-filename "${APP}_$(basename "$db_path")_${TIMESTAMP}.gz" \
+    --tag "db,sqlite,${APP}" --host "$HOST" \
+    -- bash -o pipefail -c 'docker exec -i "$1" python3 -I -c "$SQLITE_PY" "$2" | gzip --rsyncable' _ \
+    "$CONTAINER" "$db_path"
+  # Every stdin snapshot has a unique path, so grouping by path would keep them all: group by host+tags.
+  restic forget --tag "$APP" --host "$HOST" --group-by host,tags --keep-within "$within" --prune
+}
+
 backup_volume_live() {
   local volume="$1"
   docker run --rm --security-opt no-new-privileges:true --cap-drop ALL \
@@ -173,6 +207,8 @@ backup_volume() {
 {% for db in _p.backup.databases %}
 backup_db "{{ _p.backup.method | default('pg_dump') }}" "{{ db.db_name }}" "{{ db.user | default('postgres') }}"
 {% endfor %}
+{% elif _p.backup.method | default('') == 'sqlite' %}
+backup_sqlite "{{ _p.backup.db_path }}" "{{ _p.backup.retention_within | default('30d') }}"
 {% elif _p.backup.db_type | default('') in ['postgres', 'mysql', 'clickhouse'] %}
 backup_db "{{ _p.backup.method | default(_p.backup.db_type) }}" "{{ _p.backup.db_name }}" "{{ _p.backup.db_user | default('postgres') }}"
 {% endif %}

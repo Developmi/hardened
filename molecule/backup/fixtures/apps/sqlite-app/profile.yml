@@ -1,0 +1,16 @@
+---
+# sqlite-app - an app whose data is one SQLite file: no database credential, hourly online copy,
+# 30-day retention enforced by the engine itself.
+supported_arch: [amd64, arm64]
+depends_on: []
+
+dr_tier: tier2
+
+backup:
+  method: sqlite
+  db_type: sqlite
+  db_container: sqlite-app
+  db_path: /data/records.db
+  schedule: "*-*-* *:17:00"
+  retention_within: 30d
+  verification: none

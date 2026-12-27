@@ -69,6 +69,17 @@ This contract ensures independent recovery: you can restore a database without t
 
 The separate prefixes prevent cross-contamination - an L5 retention policy never prunes L6 snapshots, and vice versa.
 
+### One bucket per host
+
+Give every host its own bucket and its own R2 token, so one compromised host cannot read or delete another host's backups:
+
+1. Create the bucket and a token scoped to it (object read and write).
+2. In `inventory/host_vars/<host>.yml` set `restic_r2_bucket: <bucket>`.
+3. In `inventory/host_vars/<host>.sops.yml` (SOPS-encrypted) set `restic_r2_access_key_id`, `restic_r2_secret_access_key` and `restic_password_<host with underscores>`. Host variables win over `group_vars/all`.
+4. Run `make deploy-backup TARGET=<host> CHECK=1`, then the real run. The repository in the new bucket starts empty: take a fresh snapshot and restore it before treating the move as done. Snapshots in the old bucket stay untouched until you delete them.
+
+`make check-config` refuses two hosts that name the same bucket, and a host with its own bucket whose SOPS file lacks the two credential keys (it reads key names only).
+
 ---
 
 ## 2. L5 - Application Data Backup
@@ -111,6 +122,22 @@ The retired `backup-db` role, the `aws s3 cp` transport, and the
 5. **Retention**: `restic forget --prune` runs with the delete-capable token
    from a separate `0600` EnvironmentFile.
 6. **Notification** (`notify.yml`): Telegram on failure only (silent on success).
+
+### 2.2 SQLite databases
+
+For an app that keeps its data in a SQLite file, declare it in `apps/<app>/profile.yml`:
+
+```yaml
+backup:
+  method: sqlite
+  db_type: sqlite
+  db_container: <container name>
+  db_path: /data/records.db # absolute path inside the container
+  schedule: "*-*-* *:17:00" # hourly
+  retention_within: 30d # restic duration, default 30d
+```
+
+The engine opens the file read-only inside the container and takes a consistent copy with the SQLite backup API, so a live WAL database is safe to copy. The copy must pass `PRAGMA integrity_check` before it is compressed and stored; if the file is missing or damaged, no snapshot is stored and the run fails. After a successful run the engine prunes that app's snapshots older than `retention_within` (`restic forget --keep-within --group-by host,tags --prune`; stdin snapshots have unique paths, so grouping by path would keep them all). A failed run never prunes. The image must ship `python3` 3.11 or newer. To restore, `gunzip` the snapshot into a new file.
 
 Apps with `db_type: none` or `db_type: custom` deploy no unit and raise no error.
 The app name is **derived from the profile directory path**
@@ -253,6 +280,8 @@ Enforced by `roles/L6_runtime/backup/` → `retention.yml` via ephemeral Restic 
 
 Source: `roles/L6_runtime/backup/defaults/main.yml` → `backup_keep_daily`, `backup_keep_weekly`, `backup_keep_monthly`.
 
+> **SQLite exception**: apps with `method: sqlite` use their own `retention_within` (see section 2.2) and are pruned by the engine after each run.
+>
 > **Per-profile retention values**: The `retention_daily`, `retention_weekly`, and `retention_monthly` fields in `apps/*/profile.yml` are **reserved for future use** and are NOT consumed by the current backup implementation. To change L5 retention, override `backup_keep_daily`, `backup_keep_weekly`, or `backup_keep_monthly` in `inventory/group_vars/all/main.yml`. The Ansible defaults in `roles/L6_runtime/backup/defaults/main.yml` are the sole source of truth.
 
 ### L6 Retention
