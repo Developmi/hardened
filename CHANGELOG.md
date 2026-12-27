@@ -10,6 +10,15 @@ status: active
 
 ## [Unreleased]
 
+### Changed
+
+- The Caddy edge no longer sends `preload` in `Strict-Transport-Security`. The value comes from `caddy_hsts_header` (default `max-age=31536000; includeSubDomains`); set it to add `preload` once the domain is meant for a preload list.
+
+### Fixed
+
+- Caddy certificate expiry checks no longer fail on a controller whose locale is not English (the month name printed by `openssl` was parsed with the locale).
+- Backup engine check mode: the restic version assert is skipped when the binary is not installed yet, and enabling a timer whose unit this run would create no longer fails.
+
 ## [9.3.0] - 2026-12-27
 
 ### Added
