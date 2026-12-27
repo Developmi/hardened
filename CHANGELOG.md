@@ -16,6 +16,7 @@ status: active
 
 ### Fixed
 
+- Backup role: a host that already has a different restic version now gets the pinned one (the binary was only installed when absent, so the version assert failed on such a host).
 - Caddy certificate expiry checks no longer fail on a controller whose locale is not English (the month name printed by `openssl` was parsed with the locale).
 - Backup engine check mode: the restic version assert is skipped when the binary is not installed yet, and enabling a timer whose unit this run would create no longer fails.
 
