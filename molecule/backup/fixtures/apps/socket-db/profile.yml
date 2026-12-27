@@ -1,0 +1,19 @@
+---
+# socket-db - fixture for `db_auth: socket`: a pg_dump profile whose database is reached through the
+# local socket inside its container, so NO `backup_db_socket_db_password` exists in SOPS and none is
+# required. The container is present on this host; the unit pair deploys without a credential file.
+supported_arch: [amd64, arm64]
+depends_on: []
+
+dr_tier: tier2
+
+backup:
+  method: pg_dump
+  db_auth: socket
+  schedule: "*-*-* 05:30:00"
+  retention_daily: 7
+  retention_weekly: 4
+  retention_monthly: 12
+  verification: none
+  db_type: postgres
+  db_name: socket_db

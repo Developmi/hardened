@@ -29,13 +29,14 @@ mkdir -p apps/h1/app apps/h2/app
 cat > apps/h1/app/secrets.spec <<S
 file secrets.sops.env
 SALT       generate=hex32  immutable
-JWT        generate=hex32
-API_KEY    ask
+JWT        generate=hex32  # an inline comment is ignored
+API_KEY    ask   # Key issued by the API provider
 ADMIN_HASH hash=bcrypt image=$IMG quote=single
 PG_PASS    generate=hex32
 DB_URL     derive=postgres://app:{PG_PASS}@db/x
+CONF       derive=requirepass {PG_PASS}
 file registry.sops.yaml
-username   plain
+username   plain  # Registry user that can pull the image
 token      ask
 S
 cp apps/h1/app/secrets.spec apps/h2/app/secrets.spec
@@ -49,6 +50,9 @@ out="$(printf 'fake-api\nfake-admin-pass\nghuser\nfake-token\n' | seed h1 app)" 
 # shellcheck disable=SC2016
 echo "$out" | grep -qE 'fake-|ghuser|[0-9a-f]{64}|\$2b\$' && fail "a value was printed"
 echo "$out" | grep -q "2 age recipients" || fail "recipient count not reported"
+echo "$out" | grep -q 'API_KEY: Key issued by the API provider' || fail "the spec description is not shown before the prompt"
+echo "$out" | grep -q 'username: Registry user that can pull the image' || fail "the spec description is not shown for a plain value"
+echo "$out" | grep -A1 'saved: apps/h1/app/registry.sops.yaml' | grep -q 'names: username token *$' || fail "saved line must list only the names of its own file"
 f=apps/h1/app
 for k in op srv; do
   dec $f/secrets.sops.env SALT "$k" | grep -qE '^SALT=[0-9a-f]{64}$' || fail "salt ($k)"
@@ -63,6 +67,7 @@ grep -q -- '--network none' "$STUB_LOG" || fail "hash container must have no net
 
 pg="$(dec $f/secrets.sops.env PG_PASS | cut -d= -f2)"
 dec $f/secrets.sops.env DB_URL | grep -qx "DB_URL=postgres://app:$pg@db/x" || fail "derived value does not match its source"
+dec $f/secrets.sops.env CONF | grep -qx "CONF=requirepass $pg" || fail "a derive template with a space is not kept whole"
 
 # 2. Running again changes nothing and asks nothing.
 before="$(sha256sum $f/*.sops.*)"
