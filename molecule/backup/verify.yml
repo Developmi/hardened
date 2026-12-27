@@ -1229,6 +1229,49 @@
         fail_msg: "db_auth socket must skip /etc/restic/db-socket-db.env and still deploy the engine script"
         success_msg: "db_auth socket: no credential file, engine script deployed"
 
+    - name: "THEN: A sqlite profile deploys with no credential"
+      block:
+        - name: "WHEN: Deploy the sqlite-app profile"
+          ansible.builtin.include_role:
+            name: L6_runtime/backup
+            tasks_from: deploy_from_profile.yml
+          loop:
+            - "{{ fixture_root }}/sqlite-app/profile.yml"
+      rescue:
+        - name: "THEN: A sqlite profile MUST NOT need a credential"
+          ansible.builtin.fail:
+            msg: "sqlite deploy failed: {{ ansible_failed_result.msg | default('') }}"
+
+    - name: "THEN: Stat the credential file, the engine script and the timer of the sqlite profile"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/restic/db-sqlite-app.env
+        - /usr/local/bin/backup-engine-sqlite-app.sh
+        - /etc/systemd/system/backup-engine-sqlite-app.timer
+        - /usr/local/bin/backup-verify-restore-sqlite-app.sh
+      register: sqlite_app_files
+
+    - name: "THEN: Read the sqlite engine script and timer"
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /usr/local/bin/backup-engine-sqlite-app.sh
+        - /etc/systemd/system/backup-engine-sqlite-app.timer
+      register: sqlite_app_text
+
+    - name: "THEN: No credential, the engine takes the SQLite copy, and the timer runs hourly"
+      ansible.builtin.assert:
+        that:
+          - not sqlite_app_files.results[0].stat.exists
+          - sqlite_app_files.results[1].stat.exists
+          - sqlite_app_files.results[2].stat.exists
+          - sqlite_app_files.results[3].stat.exists
+          - "'backup_sqlite \"/data/records.db\" \"30d\"' in (sqlite_app_text.results[0].content | b64decode)"
+          - "'*-*-* *:17:00' in (sqlite_app_text.results[1].content | b64decode)"
+        fail_msg: "sqlite profile: expected no credential file, a backup_sqlite engine and an hourly timer"
+        success_msg: "sqlite profile deploys an engine and an hourly timer without a credential"
+
     # ---------------------------------------------------------------------------
     # ClickHouse adapter (task 4.7 / design Open Q2): when `clickhouse-backup`
     # is absent, the engine MUST fall back to `clickhouse-client BACKUP` and

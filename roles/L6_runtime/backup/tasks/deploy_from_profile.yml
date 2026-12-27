@@ -116,6 +116,22 @@
     - _p.backup.db_type | default('') not in ['none', 'custom']
   tags: [l6-runtime, backup, backup_engine]
 
+# On-demand restore check (`make verify-restore`): a script only, no unit and no timer.
+- name: "Deploy backup-verify-restore-{{ _app_name }}.sh"
+  ansible.builtin.template:
+    src: verify-restore.sh.j2
+    dest: "/usr/local/bin/backup-verify-restore-{{ _app_name }}.sh"
+    mode: "0755"
+    owner: root
+    group: root
+  when:
+    - enable_backups | default(false) | bool
+    - _p.backup is defined
+    - (_p.backup.method | default(_p.backup.db_type | default(''))) in ['sqlite', 'pg_dump', 'postgres']
+    - _p.backup.db_type | default('') not in ['none', 'custom']
+    - (_p.backup.method | default('')) == 'sqlite' or _p.backup.db_name is defined
+  tags: [l6-runtime, backup, backup_engine]
+
 - name: "Deploy backup-engine-{{ _app_name }}.service"
   ansible.builtin.template:
     src: backup-engine.service.j2

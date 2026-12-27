@@ -47,12 +47,16 @@ cat >"$WORK/Caddyfile" <<'CF'
 			SecRule REQUEST_URI "@rx ^(?:/v1/confirm/|/v1/unsubscribe/)" "id:1000100,phase:1,pass,nolog,ctl:auditEngine=Off"
 		`
 	}
+	handle /ok {
+		respond "ok" 200
+	}
 	respond "not found" 404
 }
 CF
 docker run -d --name "$NAME" -p 127.0.0.1:0:8080 -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" "$IMAGE" >/dev/null || { echo "FAIL - cannot start $IMAGE"; exit 1; }
 PORT="$(docker port "$NAME" 8080/tcp | head -1 | sed 's/.*://')"
-for _ in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
+for _ in $(seq 20); do curl -s -o /dev/null "http://127.0.0.1:$PORT/ok" && break; sleep 1; done
+curl -s -o /dev/null -H "Host: app.example" -H "User-Agent: Mozilla/5.0" -H "Accept: text/html" "http://127.0.0.1:$PORT/ok?visit=NORMALVISIT55"
 
 curl -s -o /dev/null "http://127.0.0.1:$PORT/v1/confirm/SECRETTOKEN123?a=1"
 curl -s -o /dev/null -X POST -d 'secretfield=BODYSECRET77' "http://127.0.0.1:$PORT/v1/unsubscribe/SECRETTOKEN456"
@@ -71,6 +75,7 @@ for f in audit runtime; do
     if grep -qE 'BODYSECRET(77|88)' "$WORK/$f"; then echo "FAIL - a request body reached the $f log"; fail=1; fi
 done
 grep -q '"client_ip"' "$WORK/audit" || { echo "FAIL - the audit log lost the client IP"; fail=1; }
+grep -q NORMALVISIT55 "$WORK/audit" && { echo "FAIL - a successful request was audited (only relevant ones should be)"; fail=1; }
 n="$(grep -c '"uri":"/other' "$WORK/audit")"; [ "$n" -eq 1 ] || { echo "FAIL - expected one audit entry for the attack on /other, got $n"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo "waf-privacy: ok"

@@ -28,3 +28,8 @@ deployed_apps: []
 # Keep the Docker address pool of an already running host (changing it restarts
 # the daemon). The default is private, 172.26.0.0/16.
 # docker_address_pool_base: "172.80.0.0/16"
+
+# Own backup bucket for this host (see docs/operations/BACKUP_STRATEGY.md, "One bucket per host").
+# Its credentials go in inventory/host_vars/<host>.sops.yml: restic_r2_access_key_id,
+# restic_r2_secret_access_key and restic_password_<host with underscores>.
+# restic_r2_bucket: my-host-backups
