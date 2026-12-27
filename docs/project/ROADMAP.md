@@ -211,6 +211,7 @@ This project starts at v6.0.0. Prior development history (v1.0.0 - v5.5.0) is ma
 - [ ] **Backup exclude pattern `hardened-apps`** is not anchored, and the secret-file owner assumes gid equals uid.
 - [ ] **Pull over port 443**: document `apps_repo_url: ssh://git@ssh.github.com:443/...` with its pinned host key for hosts whose outbound port 22 to GitHub is blocked.
 - [ ] **Host-level Cloudflare allowlist (optional second layer)**: the edge relies on the cloud firewall to accept 443 only from Cloudflare; the host nftables accepts 80/443 from anywhere. Add an optional nftables set of Cloudflare ranges for hosts without a provider firewall.
+- [ ] **Edge through the signed deploy-tag path (January)**: the Caddy edge (L4) is deployed from the operator machine with `make deploy-edge`; bring it into the same pull-based, signed-tag path as the L5 apps so a real run only ever uses merged, signed code.
 - [ ] **Large Fleet Workload Orchestration (>20-50 nodes)**: For scale-out clusters, evolve declarative `host_vars` app assignments into dynamic discovery or cluster orchestrator catalogs (Nomad / K3s / dynamic inventory labels), avoiding per-node static declarations while preserving Restic declarative consistency hooks.
 
 ## v2 Strategic Alignment
