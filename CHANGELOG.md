@@ -27,7 +27,7 @@ status: active
 
 ### Fixed
 
-- `seed-secrets.sh`: a `secrets.spec` line may end with a `# comment` (the shipped example did not parse), and a `derive=` template may contain spaces.
+- `seed-secrets.sh`: a `secrets.spec` line may end with a `# comment` (the shipped example did not parse), which is now shown before the prompt as its description, a `derive=` template may contain spaces, and the `saved:` lines list only the names of their own file (they listed every name).
 - `make deploy-apps CHECK=1` completes on a host that has no L5 bootstrap yet.
 - `make deploy-edge CHECK=1` now runs on a host that has no edge yet: the certificate expiry warning skips empty values, the bind-mount preflight and the image digest checks run only for real deploys, and the simulation stops before the containers start, since those steps need files and images a simulation cannot create.
 

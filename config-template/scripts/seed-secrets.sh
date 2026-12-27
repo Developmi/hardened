@@ -3,7 +3,7 @@
 #   scripts/seed-secrets.sh HOST APP [--check] [--replace NAME]... [--rotate-immutable]
 # apps/HOST/APP/secrets.spec lists the secrets (names only, never values):
 #   file secrets.sops.env            # an encrypted file; its type comes from the extension (env, yaml, json)
-#   NAME ask                         # prompted, hidden
+#   NAME ask                         # prompted, hidden; a trailing '# text' on any line is shown before the prompt
 #   NAME plain                       # prompted, visible (user names)
 #   NAME generate=hex32              # random, 32 bytes as hex
 #   NAME hash=bcrypt image=NAME@sha256:...   # prompted, hidden, hashed by that pinned image (python + bcrypt)
@@ -35,7 +35,7 @@ dir="apps/$host/$app"; spec="$dir/secrets.spec"
 [ -f "$spec" ] || die "$spec not found (declare the secret names there)"
 
 # --- parse the spec: parallel arrays, one entry per secret ------------------------------------
-files=(); s_file=(); s_name=(); s_mode=(); s_flags=(); s_image=(); s_tpl=()
+files=(); s_file=(); s_name=(); s_mode=(); s_flags=(); s_image=(); s_tpl=(); s_desc=()
 while read -r a b rest; do
     case "$a" in ''|'#'*) continue ;; esac
     if [ "$a" = file ]; then
@@ -45,6 +45,7 @@ while read -r a b rest; do
     [ "${#files[@]}" -gt 0 ] || die "$spec: a secret before any 'file' line"
     [[ "$a" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "$spec: bad secret name '$a'"
     img=""; flags=""; tpl_more=""
+    desc=$(printf '%s' "$rest" | sed -nE 's/^(.*[[:space:]])?#[[:space:]]*(.*)$/\2/p')   # the comment doubles as the prompt's description
     rest=$(printf '%s' "$rest" | sed -E 's/(^|[[:space:]])#.*$//')   # an inline comment starts at a '#' after a space
     for w in $rest; do
         case "$w" in
@@ -58,7 +59,7 @@ while read -r a b rest; do
         hash=bcrypt) [[ "$img" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]] || die "$spec: $a needs image=name@sha256:<digest>" ;;
         *) die "$spec: unknown mode '$b' for $a" ;;
     esac
-    s_file+=("${files[-1]}"); s_name+=("$a"); s_mode+=("$b"); s_flags+=("$flags"); s_image+=("$img"); case "$b" in derive=*) s_tpl+=("${b#derive=}$tpl_more") ;; *) s_tpl+=("") ;; esac
+    s_file+=("${files[-1]}"); s_name+=("$a"); s_mode+=("$b"); s_flags+=("$flags"); s_image+=("$img"); s_desc+=("$desc"); case "$b" in derive=*) s_tpl+=("${b#derive=}$tpl_more") ;; *) s_tpl+=("") ;; esac
 done < "$spec"
 [ "${#s_name[@]}" -gt 0 ] || die "$spec declares no secret"
 
@@ -114,6 +115,7 @@ valid() { # value must be one safe line
     [ -n "$2" ] || die "$1 is empty"
     case "$2" in *$'\n'*|*\"*|*\\*|*$'\r'*|*$'\t'*) die "$1 must not contain quotes, backslashes or control characters" ;; esac
 }
+describe() { [ -z "${s_desc[$1]}" ] || echo "${s_name[$1]}: ${s_desc[$1]}" >&2; }   # what to enter, from the spec comment
 value_of() { # current value of a secret of the same file: freshly collected, else the stored one
     local i k
     for k in "${!s_name[@]}"; do [ "${s_file[$k]}" = "$1" ] && [ "${s_name[$k]}" = "$2" ] && i="$k"; done
@@ -128,10 +130,10 @@ for i in "${todo[@]}"; do
     [ -z "${s_tpl[$i]}" ] || continue
     case "$m" in
         generate=hex32) v="$(openssl rand -hex 32)" ;;
-        plain) read -rp "$n: " v || die "no input for $n"; valid "$n" "$v" ;;
-        ask) read -rsp "$n: " v || die "no input for $n"; echo >&2; valid "$n" "$v" ;;
+        plain) describe "$i"; read -rp "$n: " v || die "no input for $n"; valid "$n" "$v" ;;
+        ask) describe "$i"; read -rsp "$n: " v || die "no input for $n"; echo >&2; valid "$n" "$v" ;;
         hash=bcrypt)
-            read -rsp "$n (will be hashed): " v || die "no input for $n"; echo >&2; valid "$n" "$v"
+            describe "$i"; read -rsp "$n (will be hashed): " v || die "no input for $n"; echo >&2; valid "$n" "$v"
             v="$(printf '%s' "$v" | docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint python "${s_image[$i]}" \
                 -c 'import sys,bcrypt;print(bcrypt.hashpw(sys.stdin.buffer.read(),bcrypt.gensalt(12)).decode())')"
             [[ "$v" =~ ^\$2[aby]\$[0-9]{2}\$.{53}$ ]] || die "the hash image did not return a bcrypt hash"
@@ -179,6 +181,6 @@ for f in $(printf '%s\n' "${files[@]}" | awk '!seen[$0]++'); do
     fi
     # Names and recipients only, never values.
     echo "saved: $path"
-    echo "  names: $(printf '%s ' "${s_name[@]}" | cat)"
+    echo "  names: $(for k in "${fidx[@]}"; do printf '%s ' "${s_name[$k]}"; done)"
     echo "  $(recipients "$path") age recipients"
 done
