@@ -12,8 +12,7 @@ IMAGE="$IMAGE_REF@$DIGEST"
 NAME="waf-privacy-test-$$"
 WORK="$(mktemp -d)"
 fail=0
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$WORK"; }
-trap cleanup EXIT
+trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 
 if ! grep -q 'SecRule REQUEST_URI "@rx ^(?:{{ _waf_no_audit | join(.|.) }})" "id:1000100,phase:1,pass,nolog,ctl:auditEngine=Off"' \
     "$ROOT/roles/L4_networking/caddy/templates/Caddyfile.j2"; then
