@@ -8,10 +8,12 @@ status: active
 
 # Changelog
 
-## [Unreleased]
+## [9.5.0] - 2026-12-27
 
 ### Added
 
+- Backup engine: `method: sqlite` profiles. The engine takes an online copy of a live SQLite database inside the container, checks it with `integrity_check`, stores it in restic, and then prunes snapshots older than `retention_within` (default `30d`). A missing or damaged database stores no snapshot and prunes nothing.
+- `make check-config` refuses two hosts that name the same `restic_r2_bucket`, and a host with its own bucket whose `host_vars/<host>.sops.yml` lacks the bucket credentials. Docs describe the one-bucket-per-host setup.
 - `waf_no_audit_paths` (service option) and `caddy_waf_no_audit_paths` (host variable): URI prefixes whose URL carries a secret. The WAF still inspects and blocks them but writes no audit entry, and the runtime log leaves the WAF logger out because it prints the URL too.
 - `access_log.drop_headers`: request headers removed from a site's access log, such as `Referer`.
 - `make check-waf-privacy` runs the pinned caddy-waf image against a real 4xx and fails if a secret URL or a request body reaches the audit or runtime log.
