@@ -336,6 +336,7 @@ reverse_proxy 127.0.0.1:8080 {
 header_up Host      {host}
 header_up X-Real-IP {remote_host}
 header_up X-Request-ID {http.request.uuid}
+header_up X-Forwarded-Proto {scheme}
 header_down -Server
 header_down -X-Powered-By
 }
@@ -374,6 +375,7 @@ reverse_proxy 127.0.0.1:8080 {
 header_up Host      {host}
 header_up X-Real-IP {remote_host}
 header_up X-Request-ID {http.request.uuid}
+header_up X-Forwarded-Proto {scheme}
 header_down -Server
 header_down -X-Powered-By
 }
@@ -383,6 +385,7 @@ reverse_proxy 127.0.0.1:8080 {
 header_up Host      {host}
 header_up X-Real-IP {remote_host}
 header_up X-Request-ID {http.request.uuid}
+header_up X-Forwarded-Proto {scheme}
 header_down -Server
 header_down -X-Powered-By
 }

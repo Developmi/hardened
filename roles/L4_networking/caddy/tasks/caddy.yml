@@ -147,7 +147,7 @@
               SecAuditEngine RelevantOnly
               SecAuditLog /data/logs/coraza-audit.log
               SecAuditLogFormat JSON
-              SecAuditLogParts ABCDEFGHIJKZ
+              SecAuditLogParts ABDFHKZ
           `
       }
     dest: "{{ app_base_dir }}/ingress/ui-managed/waf-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"

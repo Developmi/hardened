@@ -77,6 +77,8 @@ ingress_services:
     #   drop_client_ip: true             # removes remote_ip, client_ip and the CF/XFF/X-Real-IP headers (CrowdSec cannot ban this site then)
     #   redact_uri:                      # Go regexp + replacement, applied to the logged URI
     #     - {pattern: '^/v1/unsubscribe/[^/?]+', replacement: /v1/unsubscribe/redacted}
+    #   drop_headers: [Referer]          # request headers removed from the access log
+    # waf_no_audit_paths: [/v1/unsubscribe/]   # URI prefixes (regex) with a secret in the path: no WAF audit entry, and the runtime log drops the WAF logger
     # max_body_size: 27MiB               # MiB, not MB: Caddy reads MB as 10^6 bytes
     # referrer_policy_if_missing: true   # renders ?Referrer-Policy (the app's own header wins)
     # extra_headers: {X-Permitted-Cross-Domain-Policies: "none"}

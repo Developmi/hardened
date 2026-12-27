@@ -602,7 +602,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -630,6 +630,9 @@ check-backup-wrapper: ## Self-test the volumes backup script: a run that backed 
 
 check-backup-engine: ## Self-test the backup engine: a failing database dump must store no snapshot
 	@bash tests/backup-engine/run.sh
+
+check-waf-privacy: ## Run the pinned caddy-waf image: token URLs and bodies must never reach the audit or runtime log
+	@bash tests/waf-privacy/run.sh
 
 check-check-mode-reads: ## Self-test: the shared userns detection must read the host in check mode too
 	@bash tests/check-mode-reads/run.sh

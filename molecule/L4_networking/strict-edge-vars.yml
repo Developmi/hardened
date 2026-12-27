@@ -116,8 +116,12 @@ services:
       - /v1/items
       - /v1/items/*
       - /v1/unsubscribe/*
+    waf_no_audit_paths:
+      - /v1/unsubscribe/
     access_log:
       drop_client_ip: true
+      drop_headers:
+        - Referer
       redact_uri:
         - pattern: '^/v1/unsubscribe/[^/?]+'
           replacement: /v1/unsubscribe/redacted

@@ -10,6 +10,17 @@ status: active
 
 ## [Unreleased]
 
+### Added
+
+- `waf_no_audit_paths` (service option) and `caddy_waf_no_audit_paths` (host variable): URI prefixes whose URL carries a secret. The WAF still inspects and blocks them but writes no audit entry, and the runtime log leaves the WAF logger out because it prints the URL too.
+- `access_log.drop_headers`: request headers removed from a site's access log, such as `Referer`.
+- `make check-waf-privacy` runs the pinned caddy-waf image against a real 4xx and fails if a secret URL or a request body reaches the audit or runtime log.
+
+### Fixed
+
+- The edge now sends `X-Forwarded-Proto` to every upstream that uses the standard proxy headers, not only those that also set `forwarded_for`, so an app behind TLS builds https links.
+- The placeholder for UI-managed WAF files no longer asks for the request body parts in the audit log.
+
 ## [9.4.0] - 2026-12-27
 
 ### Added
