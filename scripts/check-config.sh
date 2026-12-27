@@ -3,7 +3,8 @@
 #   1. every *.sops.* file (except *.example) is SOPS-encrypted;
 #   2. no private key material or plaintext secret staging files are present;
 #   3. .sops.yaml exists and carries no placeholder recipient;
-#   4. warns when the hardened version pinned by the private repository (git submodule
+#   4. no plain YAML file repeats a key (YAML keeps the last one, so an added line can be silently overridden);
+#   5. warns when the hardened version pinned by the private repository (git submodule
 #      "hardened") differs from this checkout (errors with STRICT_VERSION=1).
 # Usage: scripts/check-config.sh /path/to/private-repo
 set -uo pipefail
@@ -35,6 +36,19 @@ if grep -rlE 'AGE-SECRET-KEY-|BEGIN [A-Z ]*PRIVATE KEY' --exclude-dir=.git --exc
         echo "HIGH: ${f#"$CONFIG"/} contains private key material"
     done
     rc=1
+fi
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+UV_BIN="${UV_BIN:-$ROOT/tools/bin/uv}"
+dup_files=()
+while IFS= read -r -d '' f; do dup_files+=("$f"); done < <(find "$CONFIG" -path "$CONFIG/.git" -prune -o -path "$CONFIG/hardened" -prune -o -type f \
+    \( -name '*.yml' -o -name '*.yaml' \) ! -name '*.sops.*' ! -name '.sops.yaml' -print0 | sort -z)
+if [ "${#dup_files[@]}" -gt 0 ]; then
+    # Any non-zero exit is a failure: yamllint found a repeated key or a syntax error, or it did not run at all.
+    if ! yl=$("$UV_BIN" run --locked --project "$ROOT" yamllint -d '{rules: {key-duplicates: enable}}' -f parsable "${dup_files[@]}" 2>&1); then
+        while IFS= read -r l; do [ -n "$l" ] && fail "yaml check: ${l#"$CONFIG"/}"; done <<<"$yl"
+        [ -n "$yl" ] || fail "yaml check: yamllint failed without output"
+    fi
 fi
 
 if [ ! -f "$CONFIG/.sops.yaml" ]; then

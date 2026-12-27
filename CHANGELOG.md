@@ -10,12 +10,22 @@ status: active
 
 ## [Unreleased]
 
+## [9.4.0] - 2026-12-27
+
+### Added
+
+- `make check-config` refuses a repeated key in the private configuration's YAML files. YAML keeps the last of two equal keys, so a line added next to an old one can be silently overridden.
+- The Molecule workflow has a `Molecule result` job that always runs and fails when the scenario selection or any scenario fails, so it can be a required check even when a change selects no scenario. A change under `roles/_shared/` now runs every scenario.
+
 ### Changed
 
+- Caddy WAF image v3.10.0 (Coraza 3.9.0, CRS 4.32.0), pinned by digest. Coraza now answers 400 to some Content-Types and multipart filename forms, and CRS 4.32 adds a filename filter and SQLi rule 942570: check upload routes in detection mode first.
+- The Coraza audit log is also rotated by size (`caddy_audit_log_max_size`, default `100M`, checked at each daily logrotate run) in addition to the age limit (`caddy_audit_log_retention_days`).
 - The Caddy edge no longer sends `preload` in `Strict-Transport-Security`. The value comes from `caddy_hsts_header` (default `max-age=31536000; includeSubDomains`); set it to add `preload` once the domain is meant for a preload list.
 
 ### Fixed
 
+- Check mode: the shared Docker user-namespace detection now reads the host in check mode too. Before, a `--check --diff` run resolved every bind-mount owner to the container uid and reported ownership changes (for example on the Caddy certificates and data directories) that a real run never makes.
 - Backup engine: a failing database dump no longer leaves a (near-empty) snapshot behind. The dump now runs through `restic backup --stdin-from-command`, so the run fails with no snapshot, and a failed `backup-engine-<app>.service` starts `backup-engine-failed@.service`, which runs `backup_alert_command` (default: a line in the journal at error level).
 - Backup role: a host that already has a different restic version now gets the pinned one (the binary was only installed when absent, so the version assert failed on such a host).
 - Caddy certificate expiry checks no longer fail on a controller whose locale is not English (the month name printed by `openssl` was parsed with the locale).

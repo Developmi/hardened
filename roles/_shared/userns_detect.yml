@@ -24,6 +24,7 @@
   register: _docker_security_opts
   changed_when: false
   failed_when: false
+  check_mode: false  # a read; skipped in check mode it would resolve every owner to the container uid
   tags: [userns, l3-observability, l4-networking, l6-runtime]
 
 - name: Slurp Docker daemon.json for userns-remap configuration
@@ -65,6 +66,7 @@
   register: _dockremap_subuid_offset
   changed_when: false
   failed_when: false
+  check_mode: false  # a read; skipped in check mode it would resolve every owner to the container uid
   when: "'name=userns' in (_docker_security_opts.stdout | default(''))"
   tags: [userns, l3-observability, l4-networking, l6-runtime]
 
@@ -74,6 +76,7 @@
   register: _dockremap_subgid_offset
   changed_when: false
   failed_when: false
+  check_mode: false  # a read; skipped in check mode it would resolve every owner to the container uid
   when: "'name=userns' in (_docker_security_opts.stdout | default(''))"
   tags: [userns, l3-observability, l4-networking, l6-runtime]
 
