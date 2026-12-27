@@ -29,11 +29,12 @@ mkdir -p apps/h1/app apps/h2/app
 cat > apps/h1/app/secrets.spec <<S
 file secrets.sops.env
 SALT       generate=hex32  immutable
-JWT        generate=hex32
+JWT        generate=hex32  # an inline comment is ignored
 API_KEY    ask
 ADMIN_HASH hash=bcrypt image=$IMG quote=single
 PG_PASS    generate=hex32
 DB_URL     derive=postgres://app:{PG_PASS}@db/x
+CONF       derive=requirepass {PG_PASS}
 file registry.sops.yaml
 username   plain
 token      ask
@@ -63,6 +64,7 @@ grep -q -- '--network none' "$STUB_LOG" || fail "hash container must have no net
 
 pg="$(dec $f/secrets.sops.env PG_PASS | cut -d= -f2)"
 dec $f/secrets.sops.env DB_URL | grep -qx "DB_URL=postgres://app:$pg@db/x" || fail "derived value does not match its source"
+dec $f/secrets.sops.env CONF | grep -qx "CONF=requirepass $pg" || fail "a derive template with a space is not kept whole"
 
 # 2. Running again changes nothing and asks nothing.
 before="$(sha256sum $f/*.sops.*)"

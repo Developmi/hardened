@@ -44,12 +44,13 @@ while read -r a b rest; do
     fi
     [ "${#files[@]}" -gt 0 ] || die "$spec: a secret before any 'file' line"
     [[ "$a" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "$spec: bad secret name '$a'"
-    img=""; flags=""
+    img=""; flags=""; tpl_more=""
+    rest=$(printf '%s' "$rest" | sed -E 's/(^|[[:space:]])#.*$//')   # an inline comment starts at a '#' after a space
     for w in $rest; do
         case "$w" in
             image=*) img="${w#image=}" ;;
             immutable|quote=single) flags+=" $w" ;;
-            *) die "$spec: unknown word '$w' for $a" ;;
+            *) case "$b" in derive=*) tpl_more+=" $w" ;; *) die "$spec: unknown word '$w' for $a" ;; esac ;;   # a derive template may hold spaces
         esac
     done
     case "$b" in
@@ -57,7 +58,7 @@ while read -r a b rest; do
         hash=bcrypt) [[ "$img" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]] || die "$spec: $a needs image=name@sha256:<digest>" ;;
         *) die "$spec: unknown mode '$b' for $a" ;;
     esac
-    s_file+=("${files[-1]}"); s_name+=("$a"); s_mode+=("$b"); s_flags+=("$flags"); s_image+=("$img"); case "$b" in derive=*) s_tpl+=("${b#derive=}") ;; *) s_tpl+=("") ;; esac
+    s_file+=("${files[-1]}"); s_name+=("$a"); s_mode+=("$b"); s_flags+=("$flags"); s_image+=("$img"); case "$b" in derive=*) s_tpl+=("${b#derive=}$tpl_more") ;; *) s_tpl+=("") ;; esac
 done < "$spec"
 [ "${#s_name[@]}" -gt 0 ] || die "$spec declares no secret"
 
