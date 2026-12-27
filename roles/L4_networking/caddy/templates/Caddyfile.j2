@@ -165,7 +165,7 @@
         -X-AspNet-Version
 
         # HTTP Security Headers
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        Strict-Transport-Security "{{ caddy_hsts_header }}"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
@@ -467,7 +467,7 @@ transport http {
 
     # SC-7 / SC-23 | Per-service security headers
     header {
-        Strict-Transport-Security   "max-age=31536000; includeSubDomains; preload"
+        Strict-Transport-Security   "{{ caddy_hsts_header }}"
         X-Content-Type-Options      "nosniff"
         X-Frame-Options             "{{ svc.x_frame_options | default('DENY') }}"
         {% if svc.referrer_policy is defined and svc.referrer_policy | length > 0 %}

@@ -1,0 +1,8 @@
+# Jinja2 template: alert unit started by OnFailure= of every backup-engine-<app>.service.
+# %i is the failed unit; the alert command receives one message argument.
+[Unit]
+Description=Alert: backup failed (%i)
+
+[Service]
+Type=oneshot
+ExecStart={{ backup_alert_command }} "backup failed on %H: %i (see: journalctl -u %i)"

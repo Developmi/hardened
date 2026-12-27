@@ -52,6 +52,10 @@ caddy_external_networks: []
 # it alone and a positive value installs a logrotate rule (copytruncate).
 caddy_audit_log_retention_days: 0
 
+# Strict-Transport-Security value sent by every site. "preload" is left out on purpose: it
+# only matters after submitting the apex to a preload list, which is hard to undo.
+caddy_hsts_header: "max-age=31536000; includeSubDomains"
+
 # Memory limit of the edge container. Coraza buffers request bodies in RAM, so
 # raise it per host when SecRequestBodyLimit allows large uploads.
 caddy_memory_limit: 1G

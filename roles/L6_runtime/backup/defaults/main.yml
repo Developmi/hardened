@@ -64,6 +64,10 @@ backup_tar_image: "alpine:3.21.3"
 # Shared ordered-quiesce helper sourced by every rendered per-app runner
 # (D12/TIER-003: dump -> docker pause -> tar -> docker unpause, EXIT trap).
 backup_engine_quiesce_lib: "/usr/local/bin/backup-engine-quiesce.sh"
+
+# Run when a backup-engine unit fails; it receives one message argument. Replace it with a notifier
+# (for example a Telegram script) to be paged; the default only writes to the journal at error level.
+backup_alert_command: "/usr/bin/logger -p user.err -t hardened-backup"
 # The restic binary is installed by the stack path (backup-stack.yml). The
 # engine playbook opts in explicitly so offline scenarios (Molecule) skip the
 # GitHub download.

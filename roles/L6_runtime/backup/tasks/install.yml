@@ -20,6 +20,22 @@
   register: restic_binary_stat
   tags: [l6-runtime, stack_backup, restic]
 
+- name: "Read the installed Restic version"  # noqa: command-instead-of-module
+  ansible.builtin.command: "{{ restic_install_path }} version"
+  register: restic_installed_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: restic_binary_stat.stat.exists
+  tags: [l6-runtime, stack_backup, restic]
+
+- name: "Decide whether Restic must be installed or upgraded"
+  ansible.builtin.set_fact:
+    restic_install_needed: >-
+      {{ not restic_binary_stat.stat.exists
+         or ('restic ' ~ restic_version ~ ' ') not in (restic_installed_version.stdout | default('')) }}
+  tags: [l6-runtime, stack_backup, restic]
+
 - name: "Download Restic {{ restic_version }} binary"  # noqa: name[template]
   ansible.builtin.get_url:
     url: "{{ restic_download_url }}"
@@ -27,14 +43,13 @@
     mode: "0644"
     checksum: "sha256:{{ restic_sha256 }}"
   register: restic_download
-  when: not restic_binary_stat.stat.exists
+  when: restic_install_needed | bool
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Extract Restic binary (bz2 via shell - unarchive module lacks native bz2 support)"  # noqa: command-instead-of-shell
   ansible.builtin.shell:
-    cmd: "bunzip2 -c /tmp/restic_{{ restic_version }}_linux_{{ restic_arch }}.bz2 > {{ restic_install_path }}"
-    creates: "{{ restic_install_path }}"
-  when: not restic_binary_stat.stat.exists
+    cmd: "bunzip2 -c /tmp/restic_{{ restic_version }}_linux_{{ restic_arch }}.bz2 > {{ restic_install_path }}.new && chmod 0755 {{ restic_install_path }}.new && mv {{ restic_install_path }}.new {{ restic_install_path }}"
+  when: restic_install_needed | bool
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Set Restic binary permissions"
@@ -43,7 +58,7 @@
     mode: "0755"
     owner: root
     group: root
-  when: not restic_binary_stat.stat.exists
+  when: restic_install_needed | bool
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Verify Restic binary version"  # noqa: command-instead-of-module
@@ -58,6 +73,8 @@
       - "'restic {{ restic_version }}' in restic_version_check.stdout"
     success_msg: "Restic {{ restic_version }} installed successfully on {{ ansible_hostname }}"
     fail_msg: "Restic version mismatch on {{ ansible_hostname }} - expected {{ restic_version }}"
+  # In check mode the binary is not installed and the version command is skipped, so there is nothing to assert.
+  when: not ansible_check_mode
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Clean up download artifact"

@@ -38,6 +38,10 @@ db_exec() {
   fi
 }
 
+# restic runs the dump in a child `bash -c`, which only sees exported functions and variables:
+# db_exec must use nothing but its arguments and the (exported) credential variable.
+export -f db_exec
+
 if [ ! -r "$RESTIC_ENV" ]; then
   log "FATAL: $RESTIC_ENV not readable - run deploy-backup-engine first"
   exit 1
@@ -117,18 +121,20 @@ backup_db() {
   local engine="$1" db_name="$2" user="$3"
   case "$engine" in
     pg_dump)
-      db_exec PGPASSWORD "$CONTAINER" pg_dump -U "$user" "$db_name" \
-        | gzip --rsyncable \
-        | restic backup --stdin \
-            --stdin-filename "${APP}_${db_name}_${TIMESTAMP}.sql.gz" \
-            --tag "db,postgresql,${APP}" --host "$HOST"
+      # `--stdin-from-command` stores no snapshot when the dump fails (a plain pipe would save an
+      # empty one and make the backup look healthy); the failure then ends the run non-zero.
+      restic backup --stdin-from-command \
+        --stdin-filename "${APP}_${db_name}_${TIMESTAMP}.sql.gz" \
+        --tag "db,postgresql,${APP}" --host "$HOST" \
+        -- bash -o pipefail -c 'db_exec "$@" | gzip --rsyncable' _ \
+        PGPASSWORD "$CONTAINER" pg_dump -U "$user" "$db_name"
       ;;
     mysqldump)
-      db_exec MYSQL_PWD "$CONTAINER" mysqldump -u "$user" "$db_name" \
-        | gzip --rsyncable \
-        | restic backup --stdin \
-            --stdin-filename "${APP}_${db_name}_${TIMESTAMP}.sql.gz" \
-            --tag "db,mysql,${APP}" --host "$HOST"
+      restic backup --stdin-from-command \
+        --stdin-filename "${APP}_${db_name}_${TIMESTAMP}.sql.gz" \
+        --tag "db,mysql,${APP}" --host "$HOST" \
+        -- bash -o pipefail -c 'db_exec "$@" | gzip --rsyncable' _ \
+        MYSQL_PWD "$CONTAINER" mysqldump -u "$user" "$db_name"
       ;;
     clickhouse-backup)
       backup_clickhouse "$db_name"

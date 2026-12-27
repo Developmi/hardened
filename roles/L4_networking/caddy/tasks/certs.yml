@@ -175,6 +175,23 @@
   when: _cert_expiry_raw is defined
   tags: [l4-networking, certs]
 
+- name: Convert cert expiry dates to ISO 8601 (independent of the controller locale)
+  # `openssl` prints English month names ("Dec 22 01:48:00 2041 GMT") but strptime("%b") follows the
+  # controller's locale, so the month is mapped by hand.
+  ansible.builtin.set_fact:
+    _cert_expiry_iso: >-
+      {%- set months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] -%}
+      {%- set out = {} -%}
+      {%- for k, v in (_cert_expiry_map | default({})).items() -%}
+      {%- if v | length > 0 -%}
+      {%- set p = v.split() -%}
+      {%- set _ = out.update({k: '%s-%02d-%02dT%sZ' | format(p[3], months.index(p[0]) + 1, p[1] | int, p[2])}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  when: _cert_expiry_map is defined
+  tags: [l4-networking, certs]
+
 - name: Warn on certs expiring within 14 days
   ansible.builtin.debug:
     msg: >-
@@ -185,9 +202,9 @@
     label: "{{ item.key }}"
   when:
     - _cert_expiry_map is defined
-    - item.value | length > 0  # empty when the certificate is not on the host yet (first deploy, check mode)
+    - item.key in _cert_expiry_iso  # absent when the certificate is not on the host yet (first deploy, check mode)
     - >-
-      ((item.value | to_datetime('%b %d %H:%M:%S %Y %Z')) -
+      ((_cert_expiry_iso[item.key] | to_datetime('%Y-%m-%dT%H:%M:%SZ')) -
        (ansible_facts['date_time']['iso8601'] | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).days < 14
   tags: [l4-networking, certs]
 
@@ -201,8 +218,8 @@
     label: "{{ item.key }}"
   when:
     - _cert_expiry_map is defined
-    - item.value | length > 0  # empty when the certificate is not on the host yet (first deploy, check mode)
+    - item.key in _cert_expiry_iso  # absent when the certificate is not on the host yet (first deploy, check mode)
     - >-
-      ((item.value | to_datetime('%b %d %H:%M:%S %Y %Z')) -
+      ((_cert_expiry_iso[item.key] | to_datetime('%Y-%m-%dT%H:%M:%SZ')) -
        (ansible_facts['date_time']['iso8601'] | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).days < 1
   tags: [l4-networking, certs]
