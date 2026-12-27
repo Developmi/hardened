@@ -20,7 +20,7 @@ status: active
 ### Changed
 
 - Caddy WAF image v3.10.0 (Coraza 3.9.0, CRS 4.32.0), pinned by digest. Coraza now answers 400 to some Content-Types and multipart filename forms, and CRS 4.32 adds a filename filter and SQLi rule 942570: check upload routes in detection mode first.
-- The Coraza audit log is also rotated by size (`caddy_audit_log_max_size`, default `100M`, checked at each daily logrotate run) in addition to the age limit (`caddy_audit_log_retention_days`), because the audit log grows faster with the new relevant-only logging.
+- The Coraza audit log is also rotated by size (`caddy_audit_log_max_size`, default `100M`, checked at each daily logrotate run) in addition to the age limit (`caddy_audit_log_retention_days`).
 - The Caddy edge no longer sends `preload` in `Strict-Transport-Security`. The value comes from `caddy_hsts_header` (default `max-age=31536000; includeSubDomains`); set it to add `preload` once the domain is meant for a preload list.
 
 ### Fixed

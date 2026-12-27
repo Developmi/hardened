@@ -10,8 +10,9 @@ printf 'creation_rules:\n  - age: age1%s\n' "$(printf 'q%.0s' $(seq 58))" >"$WOR
 printf 'env:\n  PAGE_BASE: https://example.test/new\n  OTHER: x\n' >"$WORK/hosts/ok.yml"
 
 fail=0
+ENVX=()
 check() { # name expected-exit
-    SOPS="$ROOT/tools/bin/sops" bash "$ROOT/scripts/check-config.sh" "$WORK" >"$WORK/out" 2>&1
+    env SOPS="$ROOT/tools/bin/sops" "${ENVX[@]}" bash "$ROOT/scripts/check-config.sh" "$WORK" >"$WORK/out" 2>&1
     rc=$?
     if { [ "$2" = 0 ] && [ "$rc" -eq 0 ]; } || { [ "$2" = nonzero ] && [ "$rc" -ne 0 ]; }; then echo "ok   - $1"
     else echo "FAIL - $1 (exit $rc)"; sed 's/^/       /' "$WORK/out"; fail=1; fi
@@ -19,5 +20,17 @@ check() { # name expected-exit
 check "a configuration without duplicated keys passes" 0
 printf 'env:\n  PAGE_BASE: https://example.test/new\n  OTHER: x\n  PAGE_BASE: https://example.test/old\n' >"$WORK/hosts/dup.yml"
 check "a duplicated key in hosts/ is refused" nonzero
-grep -q 'PAGE_BASE' "$WORK/out" || grep -q 'dup.yml' "$WORK/out" || { echo "FAIL - the refusal does not name the file"; fail=1; }
+grep -q 'hosts/dup.yml' "$WORK/out" || { echo "FAIL - the refusal does not name the file"; fail=1; }
+grep -q 'PAGE_BASE' "$WORK/out" || { echo "FAIL - the refusal does not name the key"; fail=1; }
+rm "$WORK/hosts/dup.yml"
+printf 'a: 1\na: 2\n' >"$WORK/hosts/dup.yaml"
+check "a duplicated key in a .yaml file is refused" nonzero
+rm "$WORK/hosts/dup.yaml"
+mkdir -p "$WORK/hardened/inner"; printf 'a: 1\na: 2\n' >"$WORK/hardened/inner/dup.yml"
+check "the hardened submodule is not checked" 0
+ENVX=(UV_BIN=/nonexistent)
+check "a check that could not run is a failure, not a pass" nonzero
+ENVX=()
+printf 'a: [\n' >"$WORK/hosts/broken.yml"
+check "a YAML syntax error is refused" nonzero
 exit "$fail"
