@@ -1,0 +1,23 @@
+---
+# set_fact, not task vars: the defaults were loaded with include_vars, which task vars cannot override.
+- name: "Set Caddy log shipping to {{ item.ship_logs }}"
+  ansible.builtin.set_fact:
+    observability_ship_caddy_logs: "{{ item.ship_logs }}"
+
+- name: "Render the scrape config"
+  ansible.builtin.template:
+    src: "{{ role_dir }}/general/templates/victoriametrics-scrape.yml.j2"
+    dest: "{{ render_dir }}/stack/victoriametrics-scrape.yml"
+    mode: "0644"
+  changed_when: false  # the file is rewritten on purpose for each state
+
+- name: "Fingerprint the mounted files"
+  ansible.builtin.include_tasks: "{{ role_dir }}/general/tasks/config-checksums.yml"
+  vars:
+    observability_config_dir: "{{ render_dir }}/stack"
+
+- name: "Render the compose file for '{{ item.name }}'"
+  ansible.builtin.template:
+    src: "{{ role_dir }}/general/templates/observability-stack-docker-compose.yml.j2"
+    dest: "{{ render_dir }}/compose-{{ item.name }}.yml"
+    mode: "0644"

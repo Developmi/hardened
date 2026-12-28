@@ -35,6 +35,38 @@
         _scrape_jobs: "{{ (_files.results[2].content | b64decode | from_yaml).scrape_configs | map(attribute='job_name') | list }}"
         _alert_titles: "{{ (_files.results[4].content | b64decode | from_yaml).groups | map(attribute='rules') | flatten | map(attribute='title') | list }}"
 
+    # ── Config changes reach the running services ─────────────────────────────
+    - name: "GIVEN: Read the compose files rendered before, unchanged and after dropping a scrape target"
+      ansible.builtin.slurp:
+        src: "{{ render_dir }}/compose-{{ item }}.yml"
+      loop: [before, same, after]
+      register: _scenario
+
+    - name: "GIVEN: Take the config label of every service"
+      ansible.builtin.set_fact:
+        _services: "{{ (_scenario.results[0].content | b64decode | from_yaml).services.keys() | list }}"
+        _by_state: >-
+          {{ dict(['before', 'same', 'after'] | zip(_scenario.results | map(attribute='content') | map('b64decode') | map('from_yaml') | map(attribute='services'))) }}
+
+    - name: "THEN: Rendering the same files again keeps every label (nothing is recreated)"
+      ansible.builtin.assert:
+        that:
+          - _by_state.before[item].labels['com.developmi.config-sha256'] == _by_state.same[item].labels['com.developmi.config-sha256']
+      loop: "{{ _services }}"
+
+    - name: "THEN: Without log shipping the Alloy service is gone from the compose file"
+      ansible.builtin.assert:
+        that:
+          - "'alloy' in _by_state.before"
+          - "'alloy' not in _by_state.after"
+
+    - name: "THEN: Dropping the Alloy scrape target changes the VictoriaMetrics label and no other"
+      ansible.builtin.assert:
+        that:
+          - (_by_state.before[item].labels['com.developmi.config-sha256'] != _by_state.after[item].labels['com.developmi.config-sha256']) == (item == 'victoria-metrics')
+        fail_msg: "{{ item }}: label {{ 'must' if item == 'victoria-metrics' else 'must not' }} change when only the scrape targets change."
+      loop: "{{ _services | difference(['alloy']) }}"
+
     # ── Supply chain ──────────────────────────────────────────────────────────
     - name: "THEN: Every image is pinned by digest (no tag can move under us)"
       ansible.builtin.assert:

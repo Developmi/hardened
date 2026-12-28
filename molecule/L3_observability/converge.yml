@@ -39,6 +39,42 @@
         state: directory
         mode: "0755"
 
+    # ── A real change of scrape targets ───────────────────────────────────────
+    # The files the stack mounts are rendered, fingerprinted and turned into the
+    # compose labels three times: as deployed, again unchanged, and after the
+    # Alloy scrape target is dropped (what a brain does). verify.yml checks that
+    # only the service whose mounted file changed gets a new label.
+    - name: "Create the directory that stands in for the stack directory"
+      ansible.builtin.file:
+        path: "{{ render_dir }}/stack"
+        state: directory
+        mode: "0755"
+
+    - name: "Create the mounted files that are not templates"
+      ansible.builtin.copy:
+        content: "{{ item }}\n"
+        dest: "{{ render_dir }}/stack/{{ item }}"
+        mode: "0644"
+      loop:
+        - loki-config.yml
+        - alloy-config.alloy
+        - grafana-datasource.yml
+        - grafana-dashboards.yml
+        - grafana-alert-rules.yml
+        - grafana-notifier.yml
+        - blackbox-config.yml
+
+    - name: "Render the scrape config, fingerprint, render the compose (before, unchanged, after)"
+      ansible.builtin.include_tasks: tasks/scenario_scrape_change.yml
+      loop:
+        - {name: before, ship_logs: true}
+        - {name: same, ship_logs: true}
+        - {name: after, ship_logs: false}
+
+    - name: "Back to the production default for the renders below"
+      ansible.builtin.set_fact:
+        observability_ship_caddy_logs: true
+
     - name: "Render every L3 template with the production defaults"
       ansible.builtin.template:
         src: "{{ role_dir }}/general/templates/{{ item }}.j2"

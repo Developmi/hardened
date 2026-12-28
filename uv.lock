@@ -332,7 +332,7 @@ wheels = [
 
 [[package]]
 name = "developmi-hardened"
-version = "9.9.1"
+version = "9.9.2"
 source = { virtual = "." }
 dependencies = [
     { name = "ansible-core" },
