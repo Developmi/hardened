@@ -41,7 +41,6 @@ echo "systemctl \$*" >>"$WORK/calls.log"
 case "\$1" in is-enabled) grep -qx "\$2" "$WORK/state/enabled";; esac
 STUB
 chmod +x "$WORK"/bin/*
-changes() { grep -Eq '^(usermod|systemctl (disable|reload))' "$WORK/calls.log"; }
 vars='{"bootstrap_ssh_files":["10-bootstrap-root.conf"],"bootstrap_lock_users":["old","done"],"bootstrap_disable_units":["agent.service","missing.timer"]}'
 
 : >"$WORK/calls.log"
