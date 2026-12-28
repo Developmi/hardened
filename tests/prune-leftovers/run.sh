@@ -38,7 +38,6 @@ case "\$*" in *-s*) printf 'Purg linux-headers-6.1.0-old [6.1.0]\nPurg vim-tiny 
 exit 0
 STUB
 chmod +x "$WORK/bin/docker" "$WORK/bin/apt-get"
-removed() { grep -E "^(image rm|volume rm|purge|apt-get .*purge)" "$WORK/docker.log" 2>/dev/null; }
 
 # 1. A check-mode run removes nothing.
 : >"$WORK/docker.log"
