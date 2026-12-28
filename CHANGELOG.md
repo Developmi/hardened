@@ -8,6 +8,20 @@ status: active
 
 # Changelog
 
+## [9.9.1] - 2026-12-28
+
+### Changed
+
+- `roles/L1_os_baseline/debian_12` and `ubuntu_22.04` are now `debian` and `ubuntu`: they are the shared task sets for every supported release (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04). No variable or behavior changes.
+- Ubuntu 26.04 is tested in the Molecule L1 scenario in CI, next to Debian 12 and 13 and Ubuntu 22.04 and 24.04.
+
+### Fixed
+
+- Package holds no longer keep security fixes out: the kernel, OpenSSH and systemd are not held any more (`unattended-upgrades` installs their security updates), and every L1 run releases the holds an older release left on them (`l1_released_holds`, minus anything the inventory still pins). Holds now run on Debian and Ubuntu (they only ran on Debian) and only hold packages that are installed, so a pinned package that is not installed yet is skipped instead of held. Hosts that listed those packages in their own `pinned_packages` keep them held.
+- Tier1 no longer fails every run on a Valkey that keeps nothing on disk: it is skipped with a clear log line only when its configuration shows persistence is off (`save` empty and `appendonly no`, read from the server or, when it asks for a password, from its own command line). A Valkey that may persist and cannot be dumped is still a failure.
+- On Ubuntu the `motd-news` timer and service are masked: the banner cleanup removed the exec bit of the script, so the timer failed on every run (`203/EXEC`) and left a failed unit behind.
+- The README lists the 13 application profiles that exist (it said 8); AGENTS.md no longer hard-codes a stack count.
+
 ## [9.9.0] - 2026-12-28
 
 ### Removed

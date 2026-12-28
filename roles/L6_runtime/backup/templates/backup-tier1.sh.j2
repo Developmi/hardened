@@ -57,8 +57,39 @@ dump_postgres() {
     -- bash -o pipefail -c 'docker exec -i "$1" pg_dumpall -U "$2" | gzip --rsyncable' _ "$container" "$user"
 }
 
+# valkey_persistence_off prints "yes" only when the configuration shows persistence is off (`save` empty and
+# `appendonly no`). It asks the server first; a server that demands a password is read from its own command line
+# (flags override the config file). Anything else is "no": a Valkey that might persist is never skipped.
+valkey_persistence_off() {
+  local container="$1" cfg
+  cfg="$(docker exec "$container" sh -c \
+    '(valkey-cli CONFIG GET save; valkey-cli CONFIG GET appendonly) 2>/dev/null || (redis-cli CONFIG GET save; redis-cli CONFIG GET appendonly) 2>/dev/null' 2>/dev/null || true)"
+  if [ -n "$cfg" ] && ! printf '%s' "$cfg" | grep -q 'NOAUTH'; then
+    printf '%s\n' "$cfg" | awk '
+      /^save$/ {k="save"; next}
+      /^appendonly$/ {k="app"; next}
+      k=="save" {save=$0; seen_save=1; k=""; next}
+      k=="app" {app=$0; seen_app=1; k=""; next}
+      END {print (seen_save && seen_app && save=="" && app=="no") ? "yes" : "no"}'
+    return 0
+  fi
+  docker inspect --format '{% raw %}{{json .Config.Cmd}}{% endraw %}' "$container" 2>/dev/null | python3 -I -c '
+import json, sys
+try:
+    a = json.load(sys.stdin) or []
+except ValueError:
+    a = []
+def val(flag):
+    return a[a.index(flag) + 1] if flag in a[:-1] else None
+print("yes" if val("--save") == "" and val("--appendonly") == "no" else "no")' 2>/dev/null || printf 'no\n'
+}
+
 dump_valkey() {
   local container="$1"
+  if [ "$(valkey_persistence_off "$container")" = "yes" ]; then
+    log "SKIP '$container': persistence is off (save empty, appendonly no); nothing on disk to back up"
+    return 0
+  fi
   docker exec "$container" sh -c \
     'valkey-cli SAVE 2>/dev/null || redis-cli SAVE 2>/dev/null || true' || true
   restic backup --stdin-from-command \

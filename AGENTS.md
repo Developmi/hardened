@@ -7,7 +7,7 @@
 - **Ansible** - Python 3.14+, uv, ansible-core 2.21.1 (pinned), ansible-lint 26.6.0
 - **Testing** - Molecule (Docker driver v29.3.0+, Compose v5.3.1+)
 - **Roles**: backup, backup-timers, security, L4_networking/caddy, user_hardening, and more
-- **Target**: Debian 12, Ubuntu 22.04
+- **Target**: Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04
 - **Secrets**: SOPS + age (`inventory/group_vars/all/secrets.sops.yml`, `make sops-*`); the Tailscale trio stays vaulted until gate D4 (OPERATIONS_RUNBOOK §7.4)
 
 ## Commands
@@ -81,4 +81,4 @@ All new documentation PRs must follow this rule. Existing docs grandfathered - r
 ## App Compose Networks (MUST)
 
 - Static app compose files under `apps/` reference the INTENTIONAL app-exposure bridge named `expose_network` (declared `external: true`). This is deliberate: static compose files cannot interpolate Ansible variables, so `shared_network_name` governs Ansible roles/templates/playbooks ONLY.
-- Apps reachable through Caddy (compose) MUST eventually join the SAME shared network (`{{ shared_network_name }}` / `public_net`) in addition to `expose_network`. This wiring is a planned follow-up (OpenSpec D9, deferred wiring): the 11 app stacks currently join only `expose_network`, and changing the 12 compose files is explicitly out of scope for the consolidation work. Until the follow-up lands, Caddy does not resolve app services across networks; verify reachability before enabling a new route.
+- Apps reachable through Caddy (compose) MUST eventually join the SAME shared network (`{{ shared_network_name }}` / `public_net`) in addition to `expose_network`. This wiring is a planned follow-up (OpenSpec D9, deferred wiring): the app stacks currently join only `expose_network`, and changing the app compose files is explicitly out of scope for the consolidation work. Until the follow-up lands, Caddy does not resolve app services across networks; verify reachability before enabling a new route.

@@ -9,7 +9,7 @@
 # update_cache (e.g. timezone_locale.yml refreshes the cache). A stale
 # /etc/apt/sources.list.d/universe.sources carrying the amd64-only URI from
 # previous buggy runs breaks the cache refresh with a 404, and baseline.yml
-# runs with any_errors_fatal, so a cleanup that only runs later (ubuntu_22.04
+# runs with any_errors_fatal, so a cleanup that only runs later (ubuntu
 # dispatcher) would never execute. Running first purges the stale file before
 # the first cache refresh.
 # ==============================================================================
@@ -44,3 +44,7 @@
 - name: "L1 | Configure hardened MOTD and legal notice banner (AC-8)"
   ansible.builtin.include_tasks: general/tasks/motd_banner.yml
   tags: [common, l1-os-baseline, motd, banner]
+
+- name: "L1 | Hold the packages this inventory pins and release old holds"
+  ansible.builtin.include_tasks: general/tasks/package_holds.yml
+  tags: [packages, l1-os-baseline]

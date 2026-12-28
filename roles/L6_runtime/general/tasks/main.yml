@@ -9,7 +9,7 @@
 # =============================================================================
 # Installs Docker Engine with pinned versions for Docker Cluster
 # Arch auto-detected via ansible_facts['architecture'] fact
-# Supports: Debian 11/12, Ubuntu 22.04/24.04
+# Supports: Debian 12/13, Ubuntu 22.04/24.04/26.04
 # Versions controlled centrally in group_vars/all/secrets.sops.yml
 # =============================================================================
 

@@ -32,7 +32,7 @@ engine engine "$PG_PROFILE"
 cat >"$WORK/bin/docker" <<'S'
 #!/usr/bin/env bash
 case "$1" in
-    inspect) exit 0 ;;
+    inspect) [ -n "${STUB_VALKEY_CMD:-}" ] && printf '%s\n' "$STUB_VALKEY_CMD"; exit 0 ;;
     ps) [ -n "${STUB_TIER1:-}" ] && printf 'testdb postgres:17-alpine\ncache valkey/valkey:8-alpine\n'; exit 0 ;;
     exec)
         case "$*" in
@@ -40,7 +40,8 @@ case "$1" in
             *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
             *pg_dumpall*) [[ "$*" == *"-U appuser"* ]] || { echo 'pg_dumpall: role does not exist' >&2; exit 1; }
                           echo "CREATE TABLE t (id int);"; exit 0 ;;
-            *dump.rdb*) echo RDBDATA; exit 0 ;;
+            *"CONFIG GET"*) printf '%b' "${STUB_VALKEY_CONFIG:-}"; exit 0 ;;
+            *dump.rdb*) [ -n "${STUB_NO_RDB:-}" ] && { echo "cat: can't open '/data/dump.rdb'" >&2; exit 1; }; echo RDBDATA; exit 0 ;;
             *valkey-cli*) exit 0 ;;
             *pg_dump*) if [ -n "${STUB_EXPECT_PWD:-}" ] && [[ "$*" != *"-e PGPASSWORD"* ]]; then echo "credential not forwarded" >&2; exit 1; fi
                        if [ -n "${STUB_DUMP_FAIL:-}" ]; then echo "pg_dump: role does not exist" >&2; exit 1; fi
@@ -137,6 +138,35 @@ rc=$?
 grep -q 'RDBDATA' "$WORK/repo/snapshot" || { echo "FAIL - a failing database hid the other one"; fail=1; }
 ! grep -q 'CREATE TABLE' "$WORK/repo/snapshot" || { echo "FAIL - a failed dump was kept as a snapshot"; fail=1; }
 [ "$fail" -ne 0 ] || echo "ok   - a failing dump stores nothing, fails the run and never hides the other database"
+
+# A Valkey is skipped (with a log line) only when its configuration shows persistence is off: `save` empty
+# and `appendonly no`, from the server itself or, when it demands a password, from its own command line.
+# Anything else that fails to dump stays a failure.
+t1() { # t1 <label> <expected rc: ok|fail> <skip: yes|no> [env...]
+    local label="$1" want="$2" skip="$3"; shift 3
+    rm -rf "$WORK/repo"; mkdir -p "$WORK/repo"
+    env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" STUB_TIER1=1 "$@" bash "$WORK/tier1.sh" >"$WORK/out" 2>&1
+    rc=$?
+    if [ "$want" = ok ] && [ "$rc" -ne 0 ]; then echo "FAIL - $label: the run failed"; sed 's/^/    /' "$WORK/out"; fail=1; return; fi
+    if [ "$want" = fail ] && [ "$rc" -eq 0 ]; then echo "FAIL - $label: the run reported success"; fail=1; return; fi
+    if [ "$skip" = yes ]; then
+        grep -q 'SKIP.*cache.*persistence is off' "$WORK/out" || { echo "FAIL - $label: no skip line in the log"; fail=1; return; }
+        ! grep -q 'tier1,valkey' "$WORK/repo/backup-log" || { echo "FAIL - $label: a skipped Valkey stored a snapshot"; fail=1; return; }
+    else
+        ! grep -q 'SKIP' "$WORK/out" || { echo "FAIL - $label: skipped though persistence is not known to be off"; fail=1; return; }
+    fi
+    echo "ok   - $label"
+}
+OFF_CFG='save\n\nappendonly\nno\n'
+NOAUTH='NOAUTH Authentication required.\n'
+t1 "a Valkey with persistence off (asked to the server) is skipped" ok yes STUB_VALKEY_CONFIG="$OFF_CFG"
+t1 "a Valkey with persistence off (from its command line, password required) is skipped" ok yes \
+    STUB_VALKEY_CONFIG="$NOAUTH" STUB_NO_RDB=1 STUB_VALKEY_CMD='["valkey-server","/run/secrets/CONF","--save","","--appendonly","no"]'
+t1 "a Valkey that persists and needs a password still fails when it cannot be dumped" fail no \
+    STUB_VALKEY_CONFIG="$NOAUTH" STUB_NO_RDB=1 STUB_VALKEY_CMD='["valkey-server","/run/secrets/CONF"]'
+t1 "a Valkey with only appendonly off is not skipped" fail no \
+    STUB_VALKEY_CONFIG="$NOAUTH" STUB_NO_RDB=1 STUB_VALKEY_CMD='["valkey-server","--appendonly","no"]'
+t1 "a Valkey that persists is dumped" ok no STUB_VALKEY_CONFIG='save\n3600 1\nappendonly\nno\n'
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

@@ -1,15 +1,15 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Debian 12 Dispatcher
+# L1 OS Baseline - Debian (12 and 13) Dispatcher
 # ==============================================================================
 
 # ==============================================================================
 
-- name: "L1 | Load Debian 12 specific variables"
+- name: "L1 | Load Debian specific variables"
   ansible.builtin.include_vars: ../vars/main.yml
   tags: [l1-os-baseline, debian]
 
-- name: "L1 | Load Debian 12 defaults"
+- name: "L1 | Load Debian defaults"
   ansible.builtin.include_vars: ../defaults/main.yml
   tags: [l1-os-baseline, debian]
 
@@ -22,22 +22,18 @@
     manager: apt
   tags: [l1-os-baseline, debian]
 
-- name: "L1 | Install security and monitoring packages (Debian 12)"
-  ansible.builtin.include_tasks: debian_12/tasks/packages.yml
+- name: "L1 | Install security and monitoring packages (Debian)"
+  ansible.builtin.include_tasks: debian/tasks/packages.yml
   tags: [l1-os-baseline, debian]
 
 - name: "L1 | Configure apt periodic updates"
-  ansible.builtin.include_tasks: debian_12/tasks/apt_config.yml
+  ansible.builtin.include_tasks: debian/tasks/apt_config.yml
   tags: [packages, l1-os-baseline]
 
-- name: "L1 | Blacklist insecure kernel modules (Debian 12)"
-  ansible.builtin.include_tasks: debian_12/tasks/kernel_modules.yml
+- name: "L1 | Blacklist insecure kernel modules (Debian)"
+  ansible.builtin.include_tasks: debian/tasks/kernel_modules.yml
   tags: [l1-os-baseline, debian]
 
 - name: "L1 | Install and configure unattended-upgrades"
-  ansible.builtin.include_tasks: debian_12/tasks/unattended_upgrades.yml
-  tags: [packages, l1-os-baseline]
-
-- name: "L1 | Pin critical packages via apt-mark hold"
-  ansible.builtin.include_tasks: debian_12/tasks/hold_packages.yml
+  ansible.builtin.include_tasks: debian/tasks/unattended_upgrades.yml
   tags: [packages, l1-os-baseline]

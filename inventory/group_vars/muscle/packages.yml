@@ -1,22 +1,15 @@
 ---
 # ==============================================================================
-# PACKAGE VERSION PINNING - Muscle Group (Ubuntu 22.04.5)
+# PACKAGE VERSION PINNING - Muscle Group
 # ==============================================================================
 #
-# These packages are held at their current version via apt-mark hold.
-# To release: ansible-playbook -i inventory/hosts.ini site.yml --tags unhold
+# Only packages whose version this repository controls on purpose are held (crowdsec here; Docker and
+# Tailscale are held by their own roles to the versions in images.yml). The kernel, OpenSSH and systemd
+# are NOT held: a hold keeps unattended-upgrades (security only, no reboot) from installing their
+# security fixes. Holds an older release left on them are released on every L1 run (`l1_released_holds`).
+# A package that is not installed yet is skipped and held on the first run after it is installed.
+# To release the pinned ones: ansible-playbook -i inventory/hosts.ini site.yml --tags unhold
 # ==============================================================================
 
-# Kernel meta-package varies by distro
-_pinned_kernel_ubuntu:
-  - linux-image-generic
-  - linux-headers-generic
-
-_pinned_kernel_debian:
-  - linux-image-amd64
-
-_pinned_kernel: "{{ _pinned_kernel_ubuntu if ansible_facts['distribution'] == 'Ubuntu' else _pinned_kernel_debian }}"
-
-pinned_packages: "{{ _pinned_kernel +
-  ['openssh-server', 'openssh-client', 'openssh-sftp-server',
-   'systemd', 'systemd-sysv', 'crowdsec'] }}"
+pinned_packages:
+  - crowdsec

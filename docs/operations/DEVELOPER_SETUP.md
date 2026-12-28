@@ -18,13 +18,13 @@ repo: github.com/Developmi/hardened
 
 ## Prerequisites
 
-| Component        | Version                                       | Installation                                       |
-| ---------------- | --------------------------------------------- | -------------------------------------------------- |
-| **Python**       | 3.14+                                         | `apt install python3.14` or via `pyenv`            |
-| **uv**           | latest stable                                 | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| **ansible-core** | 2.21.1 (pinned)                               | Managed via `uv sync` (`pyproject.toml`)           |
-| **Git**          | 2.40+                                         | `apt install git`                                  |
-| **OS**           | Linux (Debian 12 or Ubuntu 22.04 recommended) | -                                                  |
+| Component        | Version                                                         | Installation                                       |
+| ---------------- | --------------------------------------------------------------- | -------------------------------------------------- |
+| **Python**       | 3.14+                                                           | `apt install python3.14` or via `pyenv`            |
+| **uv**           | latest stable                                                   | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| **ansible-core** | 2.21.1 (pinned)                                                 | Managed via `uv sync` (`pyproject.toml`)           |
+| **Git**          | 2.40+                                                           | `apt install git`                                  |
+| **OS**           | Linux (Debian 12 or 13, or Ubuntu 22.04 and later, recommended) | -                                                  |
 
 ---
 

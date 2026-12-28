@@ -325,7 +325,7 @@ Docker is used for application stacks and observability services, not as the pri
 
 ### Deploy Applications
 
-All 8 application profiles (Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty CRM, Uptime Kuma, FastAPI) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
+All 13 application profiles (Chatwoot, ClickHouse, FastAPI, MariaDB, Metabase, n8n, NocoDB, OpenLIT, OpenWebUI, Plane, PostgreSQL, Twenty CRM, Uptime Kuma) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
 
 ### Security Notes
 
@@ -402,7 +402,7 @@ Current quality gates include:
 
 ### 2. Integration Testing with Molecule
 
-Automated role and layer testing is executed via [Molecule](https://molecule.readthedocs.io/) using the Docker driver against systemd-enabled Debian 12 (`bookworm`) and Ubuntu 22.04 (`jammy`) containers. Each scenario exercises the complete verification lifecycle (`dependency` → `destroy` → `syntax` → `create` → `prepare` → `converge` → `idempotence` → `verify` → `cleanup` → `destroy`):
+Automated role and layer testing is executed via [Molecule](https://molecule.readthedocs.io/) using the Docker driver against systemd-enabled Debian 12 (`bookworm`), Debian 13 (`trixie`) and Ubuntu 22.04 (`jammy`), 24.04 (`noble`), 26.04 (`resolute`) containers (L1; the other layers cover the subset listed in their scenario). Each scenario exercises the complete verification lifecycle (`dependency` → `destroy` → `syntax` → `create` → `prepare` → `converge` → `idempotence` → `verify` → `cleanup` → `destroy`):
 
 ```bash
 # Run the complete Molecule test suite across all layers

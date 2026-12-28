@@ -64,7 +64,7 @@ Use this procedure when a complete brain host is lost and needs to be rebuilt on
 
 #### Step 1: Provision New Host (L0)
 
-- Deploy Debian 12 or Ubuntu 22.04.
+- Deploy a supported OS (see COMPATIBILITY_MATRIX.md).
 - Configure SSH access for the Ansible control node.
 - Optionally install Tailscale (for private networking).
 

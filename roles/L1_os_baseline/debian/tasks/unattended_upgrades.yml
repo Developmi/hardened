@@ -1,19 +1,20 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Ubuntu 22.04 - Unattended Security Upgrades
+# L1 OS Baseline - Debian (12 and 13) - Unattended Security Upgrades
 # ==============================================================================
 # Auto-installs security patches only. No automatic reboots.
-# Validate-before-act: package_facts confirms unattended-upgrades
-# was already installed by packages task.
+# Validate-before-act: skip-if-present guard on install.
 # ==============================================================================
 
-- name: "L1 | Verify unattended-upgrades package present (Ubuntu 22.04)"
-  ansible.builtin.debug:
-    msg: "unattended-upgrades is present - configuring"
-  when: "'unattended-upgrades' in ansible_facts.packages"
-  tags: [l1-os-baseline]
+- name: "L1 | Install unattended-upgrades package (Debian)"
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+    lock_timeout: "{{ l1_apt_lock_timeout | default(600) }}"
+  when: "'unattended-upgrades' not in ansible_facts.packages"
+  tags: [packages, l1-os-baseline]
 
-- name: "L1 | Configure unattended-upgrades (security only, Ubuntu 22.04)"
+- name: "L1 | Configure unattended-upgrades (security only, Debian)"
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/50unattended-upgrades
     content: |
@@ -26,4 +27,4 @@
       Unattended-Upgrade::Remove-Unused-Dependencies "true";
       Unattended-Upgrade::Automatic-Reboot "false";
     mode: "{{ file_mode_default }}"
-  tags: [l1-os-baseline]
+  tags: [packages, l1-os-baseline]

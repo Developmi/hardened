@@ -1,20 +1,18 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Debian 12 - Kernel Module Blacklisting
+# L1 OS Baseline - Ubuntu (22.04, 24.04 and 26.04) - Kernel Module Blacklisting
 # ==============================================================================
-# NIST CM-7: Blacklist insecure kernel modules (cramfs, freevxfs, hfs,
-# hfsplus, squashfs, udf) to reduce attack surface.
+# NIST CM-7: Blacklist insecure kernel modules.
 # ==============================================================================
 
-# ponytail: ensure directory exists - geerlingguy Docker images strip it
 - name: "L1 | Ensure modprobe.d directory exists"
   ansible.builtin.file:
-    path: "{{ l1_blacklist_file | dirname }}"
+    path: /etc/modprobe.d
     state: directory
-    mode: "0755"
-  tags: [l1-os-baseline, debian]
+    mode: "{{ file_mode_default }}"
+  tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Deploy kernel module blacklist (Debian 12)"
+- name: "L1 | Deploy kernel module blacklist (Ubuntu)"
   ansible.builtin.copy:
     dest: "{{ l1_blacklist_file }}"
     content: |
@@ -26,13 +24,13 @@
       {% endfor %}
     mode: "{{ file_mode_default }}"
   notify: "Rebuild initramfs for current kernel"
-  tags: [l1-os-baseline, debian]
+  tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Unload blacklisted kernel modules (Debian 12)"
+- name: "L1 | Unload blacklisted kernel modules (Ubuntu)"
   ansible.builtin.command: "modprobe -r {{ item }}"
   loop: "{{ l1_blacklist_modules }}"
   failed_when: false
-  tags: [l1-os-baseline, debian]
+  tags: [l1-os-baseline, ubuntu]
 
 # ==============================================================================
 # CM-7 Phase 3: Classify modules (builtin / loadable / missing)
