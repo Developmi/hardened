@@ -17,5 +17,6 @@ portainer_edge_insecure_poll: true
 
 # Explicit per-cluster target brain (F5): the host whose Portainer server the
 # Edge agents associate with. MUST be a member of groups['brain'] (asserted by
-# the role). This value is NOT templated from groups['brain'][0] anywhere.
-portainer_edge_target_brain: "brain-1"
+# the role). Set it in the private inventory; it is empty here on purpose. It is
+# NOT templated from groups['brain'][0] anywhere.
+portainer_edge_target_brain: ""

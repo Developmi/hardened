@@ -1,13 +1,13 @@
 ---
 # =============================================================================
-# Phase 02 Deactivation: Stop/Disable Systemd Timers on brain-1
+# Phase 02 Deactivation: Stop/Disable Systemd Timers on a brain
 # =============================================================================
 # Tags: backup_deactivate, backup
 # Idempotent: systemd_service state=stopped enabled=false (ADR-08)
 # Scripts are left orphaned (not deleted) per spec R.12
 # =============================================================================
 
-- name: "Check if any Phase 02 timer exists on brain-1"
+- name: "Check if any Phase 02 timer exists on a brain"
   ansible.builtin.stat:
     path: "/etc/systemd/system/{{ item }}"
   loop:
@@ -20,7 +20,7 @@
   when: inventory_hostname in groups['brain']
   tags: [backup_deactivate, backup]
 
-- name: "Stop and disable Phase 02 backup timers on brain-1"
+- name: "Stop and disable Phase 02 backup timers on a brain"
   ansible.builtin.systemd_service:
     name: "{{ item.item }}"
     state: stopped

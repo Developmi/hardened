@@ -8,7 +8,7 @@ status: active
 
 # Changelog
 
-## [9.8.1] - 2026-12-28
+## [9.9.0] - 2026-12-28
 
 ### Fixed
 
@@ -18,6 +18,8 @@ status: active
 
 ### Changed
 
+- The nuke guard no longer protects `brain-1` and `muscle-1` by name: protection is data and lives in the private inventory (`nuke_protected=true` on the host, or the `production` group). Set it before updating, otherwise those hosts are no longer protected.
+- No tracked code or default names a specific server any more: the FastAPI example profile targets the `muscle` group, the Tier1 legacy backup tag is the inventory hostname, and the unused `cloud_provider` group variable is gone. `make check-no-real-hosts` fails when one comes back.
 - A brain no longer ships Caddy logs: its observability stack has no Alloy service and no Caddy log mount (`observability_ship_caddy_logs: false` for the brain group; hosts that ship Caddy logs keep the default `true`).
 
 ## [9.8.0] - 2026-12-28

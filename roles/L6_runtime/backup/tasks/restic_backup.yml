@@ -56,7 +56,7 @@
       --env-file {{ restic_run_env_file }}
       {{ restic_image }}
       backup /data
-      --tag brain-1
+      --tag {{ inventory_hostname }}
       --tag phase-04
       --tag {{ ansible_date_time.date }}
   register: restic_backup_result

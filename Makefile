@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -543,7 +543,7 @@ reboot: ## Controlled rolling reboot with health verification [TARGET=<host>]
 upgrade: ## Controlled rolling OS package upgrade [TARGET=<host>]
 	$(ANSIBLE_RUN) playbooks/ops/upgrade.yml $(ANSIBLE_FLAGS)
 
-nuke: ## Destructive teardown, TARGET=<host> required, never brain-1/muscle-1 [CONFIRM=DESTROY_ALL_INFRASTRUCTURE]
+nuke: ## Destructive teardown, TARGET=<host> required, never a protected host [CONFIRM=DESTROY_ALL_INFRASTRUCTURE]
 	@test -n "$(TARGET)" || (echo "ERROR: Nuke needs TARGET=<host>; it never acts on every host." && exit 1)
 	@test "$(CONFIRM)" = "$(NUKE_CONFIRM_PHRASE)" || (echo "ERROR: Nuke requires explicit confirmation. Set CONFIRM=$(NUKE_CONFIRM_PHRASE)" && exit 1)
 	@echo "=== NUKE: DESTROYING $(TARGET) ==="
@@ -611,7 +611,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -661,6 +661,9 @@ check-config-init: ## Self-test config-init: one template location, complete see
 
 check-prune-leftovers: ## Self-test: leftovers are removed only when unused, and check mode removes nothing
 	@bash tests/prune-leftovers/run.sh
+
+check-no-real-hosts: ## Self-test: no specific server is named in tracked code or defaults
+	@bash tests/no-real-hosts/run.sh
 
 check-platform-version: ## Self-test: one platform version, read from the release version
 	@bash tests/platform-version/run.sh

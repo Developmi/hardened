@@ -9,7 +9,6 @@
 server_role: muscle
 server_type: worker
 host_class: muscle
-cloud_provider: oci
 
 # L1-L2 hardening profile - server-grade (strict fail2ban, CrowdSec enforcement)
 hardening_profile: server

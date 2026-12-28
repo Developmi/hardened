@@ -23,7 +23,7 @@
 ---
 # ── Host-key resolution guard (design D4 / open Q1 / task 6.4) ──
 # After the L1 baseline role runs, `ansible_hostname == inventory_hostname` on
-# brain-1/muscle-1 (roles/L1_os_baseline/general/tasks/hostname.yml sets the
+# a brain or muscle host (roles/L1_os_baseline/general/tasks/hostname.yml sets the
 # kernel hostname from inventory_hostname). This guard makes the assumption
 # EXPLICIT and DEFENSIVE: it never fails a migration run, but when the two
 # diverge the local seed copies from the pre-migration stack-config repo

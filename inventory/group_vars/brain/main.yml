@@ -9,7 +9,6 @@
 server_role: brain
 server_type: management
 host_class: brain
-cloud_provider: hetzner
 
 # L1-L2 hardening profile - server-grade (strict fail2ban, CrowdSec enforcement)
 hardening_profile: server

@@ -66,7 +66,7 @@
       tags: [l6-runtime, portainer, management]
 
     - name: Resolve Portainer Edge key from portainer_edge_keys_by_node map
-      # Key is mapped by exact inventory hostname (for example: brain-1, muscle-1).
+      # Key is mapped by exact inventory hostname (a host name from the inventory).
       ansible.builtin.set_fact:
         portainer_edge_key_resolved: >-
           {{
