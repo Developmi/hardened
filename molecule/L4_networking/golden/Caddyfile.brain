@@ -183,7 +183,7 @@ abort @denied_vpn
 #     upstream: my-app-container:8080
 #     target_group: muscle
 #     security_profile: public_waf
-#     client: "client_example"           # required: drives cert path + routing (see secrets.yml.example)
+#     client: "client_example"           # required: drives cert path + routing (see config-template secrets.yml.example)
 #     tls_client_auth: cloudflare        # optional, enables Origin Pull
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:

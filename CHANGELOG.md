@@ -8,6 +8,20 @@ status: active
 
 # Changelog
 
+## [9.5.2] - 2026-12-28
+
+### Changed
+
+- The private-configuration examples now live only in `config-template/`: `hosts.ini.example`, `ingress.yml.example`, `secrets.sops.yml.example` and `secrets.yml.example` moved there from `inventory/`, and `make config-init` seeds everything with one copy. The public `inventory/` holds no example files. `make sops-init`, `scripts/setup.sh`, CI and the docs follow the new paths.
+
+### Removed
+
+- Unused examples: `apps.yml.example`, `portainer.sops.yml.example`, the two `host_vars/*.yml.example` files and the root `.sops.yaml.example` (the template ships its own `.sops.yaml`).
+
+### Added
+
+- `make check-config-init`: seeds an empty directory, checks the result is complete and that no example file or referenced example path is out of place.
+
 ## [9.5.1] - 2026-12-28
 
 ### Fixed

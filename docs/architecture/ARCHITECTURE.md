@@ -32,7 +32,6 @@ stack/
 ├── .gitignore
 ├── inventory/
 │   ├── hosts.ini
-│   ├── hosts.ini.example
 │   ├── group_vars/
 │   │   ├── all/
 │   │   │   ├── main.yml                ← Global safe defaults

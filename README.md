@@ -345,7 +345,7 @@ This project does not require a root `.env.example`. Runtime secrets are encrypt
 ### Core Secrets Template
 
 ```yaml
-# group_vars/all/secrets.yml.example (fill into secrets.sops.yml, then: make sops-encrypt)
+# config-template/inventory/group_vars/all/secrets.yml.example (fill into secrets.sops.yml, then: make sops-encrypt)
 vault_github_token: "GITHUB_TOKEN_GOES_HERE"
 caddy_acme_email: "ops@example.com"
 # Portainer edge keys live in group_vars/all/managers/portainer.sops.yml:

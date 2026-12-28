@@ -125,7 +125,7 @@ validate_inventory() {
         fi
     else
         print_warning "inventory/hosts.ini not found"
-        print_info "Copy the example: cp inventory/hosts.ini.example inventory/hosts.ini"
+        print_info "Copy the example: cp config-template/inventory/hosts.ini.example inventory/hosts.ini"
         print_info "Then edit with your server details"
     fi
 }
@@ -139,9 +139,9 @@ setup_secrets() {
         return 0
     fi
 
-    if [[ -f "inventory/group_vars/all/secrets.sops.yml.example" ]]; then
+    if [[ -f "config-template/inventory/group_vars/all/secrets.sops.yml.example" ]]; then
         print_info "Copying example secrets file..."
-        cp inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml
+        cp config-template/inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml
         chmod 600 inventory/group_vars/all/secrets.sops.yml
 
         print_warning "Secrets file created but NOT encrypted"
@@ -208,7 +208,7 @@ validate_secrets() {
         fi
     else
         print_warning "secrets.sops.yml not found"
-        print_info "Copy the example: cp inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml"
+        print_info "Copy the example: cp config-template/inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml"
         print_info "Then encrypt it: make sops-encrypt"
     fi
 }

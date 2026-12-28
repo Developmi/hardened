@@ -119,9 +119,7 @@ inventory/*.generated
 inventory/hosts.ini.generated
 inventory/hosts.ini
 inventory/host_vars/*.yml
-!inventory/host_vars/*.example
 inventory/group_vars/all/ingress.yml
-!inventory/group_vars/all/ingress.yml.example
 inventory/group_vars/all/apps.yml
 
 # SOPS / age (secrets management)

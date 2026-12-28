@@ -76,7 +76,7 @@ Routing stays in `ingress.yml` of the private configuration and is deployed with
 `make deploy-edge`. Applications join `public_net` (external) so Caddy can reach them.
 Opt-in per-site options: `allowed_paths`, `body_guard.exceptions`, `proxy_headers.read_timeout`
 and `write_timeout`, `access_log.drop_client_ip` / `redact_uri`, and the host variable
-`caddy_server_timeouts`. See `inventory/group_vars/all/ingress.yml.example`.
+`caddy_server_timeouts`. See `config-template/inventory/group_vars/all/ingress.yml.example`.
 
 Set `apps_pull_timer_enabled: false` to install the pull units without starting the timer
 (for example until the deploy key is registered); `make deploy-apps CHECK=1` is a dry run.
