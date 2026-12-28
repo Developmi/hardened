@@ -19,5 +19,5 @@ case_ range-notation 0 "allow 173.245.48.0/20 and 100.64.0.0/10"
 case_ public-host 1 "web ansible_host=11.22.33.44"
 case_ tailnet-host 1 "node ansible_host=100.101.5.6"
 case_ second-line 1 $'ok 10.0.0.1\nbad 45.67.89.10'
-run "$ROOT" && echo "ok: repository is clean" || { echo "FAIL: repository carries bare addresses"; fail=1; }
+if run "$ROOT"; then echo "ok: repository is clean"; else echo "FAIL: repository carries bare addresses"; fail=1; fi
 exit "$fail"
