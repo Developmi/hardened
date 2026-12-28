@@ -307,6 +307,20 @@
     mode: "0644"
   tags: [l3-observability, observability, monitoring, stack, observability_stack, grafana]
 
+- name: Fingerprint the mounted config files for the compose labels
+  ansible.builtin.include_tasks: "{{ role_path }}/general/tasks/config-checksums.yml"
+  vars:
+    observability_config_dir: "{{ app_base_dir }}/observability"
+  tags:
+    - l3-observability
+    - observability
+    - monitoring
+    - stack
+    - observability_stack
+    - victoriametrics
+    - loki
+    - grafana
+
 - name: Render observability stack compose from template
   ansible.builtin.template:
     src: general/templates/observability-stack-docker-compose.yml.j2

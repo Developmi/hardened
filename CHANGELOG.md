@@ -8,6 +8,12 @@ status: active
 
 # Changelog
 
+## [9.9.2] - 2026-12-28
+
+### Fixed
+
+- A change to a config file that the observability stack mounts (scrape targets, Loki, Grafana provisioning and alert rules, blackbox modules, Alloy) now reaches the running service. Before, the file was rewritten but the container kept the config it started with, so a removed scrape target stayed active and reported `up=0` until the container was restarted by hand. Each service now carries a label with the checksum of its mounted files: Compose recreates exactly the services whose label differs, so the next monitoring deploy also converges a host that already has a stale container. The Molecule L3 scenario drops a scrape target and checks that only the VictoriaMetrics label changes.
+
 ## [9.9.1] - 2026-12-28
 
 ### Changed

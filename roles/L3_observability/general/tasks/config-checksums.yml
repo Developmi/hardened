@@ -1,0 +1,29 @@
+---
+# Fingerprint every config file the observability stack bind-mounts. The compose
+# template turns these into a label per service, so Compose recreates exactly
+# the services whose mounted config differs from what the running container was
+# created with, whether the file changed on this run or on an earlier one.
+- name: Checksum the config files the stack mounts
+  ansible.builtin.stat:
+    path: "{{ observability_config_dir }}/{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - victoriametrics-scrape.yml
+    - loki-config.yml
+    - alloy-config.alloy
+    - grafana-datasource.yml
+    - grafana-dashboards.yml
+    - grafana-alert-rules.yml
+    - grafana-notifier.yml
+    - blackbox-config.yml
+  register: _observability_config_stat
+  tags: [l3-observability, observability, monitoring, stack, observability_stack]
+
+- name: Keep the checksums for the compose template
+  ansible.builtin.set_fact:
+    observability_file_sha: >-
+      {{ dict(_observability_config_stat.results
+         | map(attribute='item')
+         | zip(_observability_config_stat.results
+               | map(attribute='stat.checksum', default='absent'))) }}
+  tags: [l3-observability, observability, monitoring, stack, observability_stack]

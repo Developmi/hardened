@@ -53,10 +53,10 @@ check "no dead firewall_* variables" bash -c "! grep -rqE '^firewall_(allow|ssh|
 # 6. A brain runs no Caddy, so Alloy and its Caddy log mount are not part of its stack; a host that ships Caddy logs keeps them.
 render_stack() { (cd "$ROOT" && tools/bin/uv run --locked python - "$1" <<'PY'
 import sys, jinja2
-env = jinja2.Environment(undefined=jinja2.ChainableUndefined); env.filters["bool"] = bool
+env = jinja2.Environment(undefined=jinja2.ChainableUndefined); env.filters["bool"] = bool; env.filters["hash"] = lambda v, algo: algo
 for f in ("observability-stack-docker-compose.yml.j2", "victoriametrics-scrape.yml.j2"):
     t = env.from_string(open("roles/L3_observability/general/templates/" + f).read())
-    print(t.render(observability_ship_caddy_logs=(sys.argv[1] == "yes")))
+    print(t.render(observability_ship_caddy_logs=(sys.argv[1] == "yes"), observability_file_sha={}))
 PY
 ); }
 shipping_off="$(render_stack no)"

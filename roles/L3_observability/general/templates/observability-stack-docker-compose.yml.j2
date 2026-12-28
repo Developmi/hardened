@@ -6,6 +6,9 @@ services:
     image: {{ victoriametrics_image }}
     container_name: victoria-metrics
     restart: unless-stopped
+    labels:
+      # Changes when a mounted config file changes, so Compose recreates the service.
+      com.developmi.config-sha256: "{{ (observability_file_sha['victoriametrics-scrape.yml']) | hash('sha256') }}"
     volumes:
       - {{ app_base_dir }}/observability/victoria-data:/victoria-metrics-data
       - {{ app_base_dir }}/observability/victoriametrics-scrape.yml:/etc/victoriametrics/scrape.yml:ro
@@ -28,6 +31,9 @@ services:
     image: {{ loki_image }}
     container_name: loki
     restart: unless-stopped
+    labels:
+      # Changes when a mounted config file changes, so Compose recreates the service.
+      com.developmi.config-sha256: "{{ (observability_file_sha['loki-config.yml']) | hash('sha256') }}"
     volumes:
       - {{ app_base_dir }}/observability/loki-data:/loki
       - {{ app_base_dir }}/observability/loki-config.yml:/etc/loki/local-config.yaml:ro
@@ -52,6 +58,9 @@ services:
     image: {{ alloy_image }}
     container_name: alloy
     restart: unless-stopped
+    labels:
+      # Changes when a mounted config file changes, so Compose recreates the service.
+      com.developmi.config-sha256: "{{ (observability_file_sha['alloy-config.alloy']) | hash('sha256') }}"
     user: "{{ caddy_user_uid }}:{{ caddy_user_gid }}"
     volumes:
       - {{ app_base_dir }}/observability/alloy-config.alloy:/etc/alloy/config.alloy:ro
@@ -80,6 +89,9 @@ services:
     image: {{ grafana_image }}
     container_name: grafana
     restart: unless-stopped
+    labels:
+      # Changes when a mounted config file changes, so Compose recreates the service.
+      com.developmi.config-sha256: "{{ (observability_file_sha['grafana-datasource.yml'] ~ observability_file_sha['grafana-dashboards.yml'] ~ observability_file_sha['grafana-alert-rules.yml'] ~ observability_file_sha['grafana-notifier.yml']) | hash('sha256') }}"
     # Loopback only: Tailscale Serve is the way in (never a routable interface).
     ports:
       - "127.0.0.1:3000:3000"
@@ -111,6 +123,9 @@ services:
     image: {{ blackbox_exporter_image }}
     container_name: blackbox-exporter
     restart: unless-stopped
+    labels:
+      # Changes when a mounted config file changes, so Compose recreates the service.
+      com.developmi.config-sha256: "{{ (observability_file_sha['blackbox-config.yml']) | hash('sha256') }}"
     volumes:
       - {{ app_base_dir }}/observability/blackbox-config.yml:/etc/blackbox_exporter/config.yml:ro
     command:
