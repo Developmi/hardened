@@ -19,6 +19,22 @@
     - motd_clean_ads | default(true)
   tags: [l1-os-baseline, motd, banner, nist, ac-8]
 
+- name: "AC-8 | Mask the Ubuntu motd-news timer and service"
+  # The script below loses its exec bit, so a live timer would fail on every run (203/EXEC).
+  ansible.builtin.file:
+    src: /dev/null
+    dest: "/etc/systemd/system/{{ item }}"
+    state: link
+    force: true
+  loop:
+    - motd-news.timer
+    - motd-news.service
+  notify: Reload systemd
+  when:
+    - ansible_facts['distribution'] == 'Ubuntu'
+    - motd_clean_ads | default(true)
+  tags: [l1-os-baseline, motd, banner, nist, ac-8]
+
 - name: "AC-8 | Silence Ubuntu dynamic ad and promotional motd scripts"
   ansible.builtin.file:
     path: "/etc/update-motd.d/{{ item }}"

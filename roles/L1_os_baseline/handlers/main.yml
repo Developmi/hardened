@@ -13,3 +13,7 @@
   ansible.builtin.debug:
     msg: "⚠ WARNING: initramfs rebuild failed - {{ _initramfs_rebuild.stderr }}"
   when: _initramfs_rebuild.rc != 0
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true

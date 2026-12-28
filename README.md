@@ -325,7 +325,7 @@ Docker is used for application stacks and observability services, not as the pri
 
 ### Deploy Applications
 
-All 8 application profiles (Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty CRM, Uptime Kuma, FastAPI) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
+All 13 application profiles (Chatwoot, ClickHouse, FastAPI, MariaDB, Metabase, n8n, NocoDB, OpenLIT, OpenWebUI, Plane, PostgreSQL, Twenty CRM, Uptime Kuma) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
 
 ### Security Notes
 

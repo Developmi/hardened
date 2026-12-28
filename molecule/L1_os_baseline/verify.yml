@@ -59,6 +59,28 @@
         success_msg: "Docker Engine pins exist for bookworm and trixie."
       run_once: true
 
+    # ── Ubuntu: the motd-news timer and service are masked. The banner script loses its exec bit, so a
+    # live timer would fail on every run (203/EXEC) and leave a failed unit behind.
+    - name: "WHEN: Read the motd-news unit links"
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ item }}"
+      register: _motd_units
+      loop:
+        - motd-news.timer
+        - motd-news.service
+      when: ansible_facts['distribution'] == 'Ubuntu'
+
+    - name: "THEN: motd-news is masked, not just silenced"
+      ansible.builtin.assert:
+        that:
+          - item.stat.islnk | default(false)
+          - item.stat.lnk_source == '/dev/null'
+        fail_msg: "{{ item.item }} is not masked: its timer would keep failing on the banner script."
+      loop: "{{ _motd_units.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: ansible_facts['distribution'] == 'Ubuntu'
+
     # ── Debian: unattended security updates are on, security-only, no auto reboot
     # (Ubuntu ships its own stock unattended-upgrades configuration.)
     - name: "WHEN: Read the APT periodic and unattended-upgrades configuration"
