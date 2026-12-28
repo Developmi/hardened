@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -458,6 +458,10 @@ deploy-edge: ## Deploy Caddy WAF Ingress (L4) on muscle hosts, never on a brain 
 	echo "=== L4: Edge Proxy ($(BACKEND) on $$EDGE_TARGET) ==="; \
 	$(ANSIBLE_RUN) playbooks/l4/edge.yml $(ANSIBLE_FLAGS) --limit "$$EDGE_TARGET" -e reverse_proxy_backend=$(BACKEND) -e target_group="$$EDGE_TARGET"
 
+prune-leftovers: ## Remove dangling images, unused anonymous volumes and what ANSIBLE_OPTS lists (prune_*) TARGET=<host> [CHECK=1]
+	@test -n "$(TARGET)" || { echo "Set TARGET=<host>"; exit 1; }
+	$(ANSIBLE_RUN) playbooks/ops/prune-leftovers.yml $(ANSIBLE_FLAGS)
+
 remove-edge: ## Remove an old Caddy edge from a brain (a brain publishes no web port) TARGET=<brain host> [CHECK=1]
 	@test -n "$(TARGET)" || { echo "Set TARGET=<brain host>"; exit 1; }
 	$(ANSIBLE_RUN) playbooks/l4/edge-remove.yml $(ANSIBLE_FLAGS)
@@ -603,7 +607,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-public-addresses check-cloudflare-ranges remove-edge check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -650,6 +654,9 @@ check-config-tests: ## Self-test check-config: a repeated key in the private con
 
 check-config-init: ## Self-test config-init: one template location, complete seed, no stray example files
 	@bash tests/config-init/run.sh
+
+check-prune-leftovers: ## Self-test: leftovers are removed only when unused, and check mode removes nothing
+	@bash tests/prune-leftovers/run.sh
 
 check-brain-edge: ## Self-test: no Caddy on a brain, managed removal, Grafana only on the tailnet
 	@bash tests/brain-edge/run.sh
