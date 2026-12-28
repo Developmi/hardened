@@ -1,0 +1,124 @@
+---
+# ==============================================================================
+# Developmi Hardened | Ops - Remove leftovers that nothing uses
+# ==============================================================================
+# Cleans what old deploys left behind, only what is named or provably unused:
+#   - dangling images (prune_dangling_images, default true)
+#   - anonymous volumes no container uses (prune_anonymous_volumes, default true)
+#   - images and named volumes listed in prune_images / prune_volumes, and only
+#     when no container (running or stopped) uses them: otherwise the run fails
+#   - paths listed in prune_files (absolute, never a system directory)
+#   - old kernel packages that apt no longer needs (prune_old_kernel_packages)
+# Supports --check: it prints the plan and removes nothing.
+#   make prune-leftovers TARGET=<host> [CHECK=1] ANSIBLE_OPTS='-e @vars.yml'
+# ==============================================================================
+
+- name: "Ops | Remove leftovers that nothing uses"
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    prune_dangling_images: true
+    prune_anonymous_volumes: true
+    prune_images: []
+    prune_volumes: []
+    prune_files: []
+    prune_old_kernel_packages: false
+    prune_protected_paths: ["/", "/boot", "/etc", "/home", "/opt", "/root", "/srv", "/srv/app", "/usr", "/var", "/var/lib"]
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  tasks:
+    - name: "Prune | Refuse a protected or relative path"
+      ansible.builtin.assert:
+        that:
+          - item is match('^/')
+          - (item | regex_replace('/+$', '')) not in prune_protected_paths
+        fail_msg: "{{ item }} is not a path this playbook may remove."
+      loop: "{{ prune_files }}"
+
+    - name: "Prune | Find images used by a container"
+      ansible.builtin.command:
+        argv: [docker, ps, -a, "--filter", "ancestor={{ item }}", -q]
+      loop: "{{ prune_images }}"
+      register: _image_users
+      changed_when: false
+      check_mode: false
+
+    - name: "Prune | Find volumes used by a container"
+      ansible.builtin.command:
+        argv: [docker, ps, -a, "--filter", "volume={{ item }}", -q]
+      loop: "{{ prune_volumes }}"
+      register: _volume_users
+      changed_when: false
+      check_mode: false
+
+    - name: "Prune | Refuse anything a container still uses"
+      ansible.builtin.assert:
+        that: item.stdout | length == 0
+        fail_msg: "{{ item.item }} is still used by a container; nothing was removed."
+      loop: "{{ _image_users.results + _volume_users.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: "Prune | List dangling images"
+      ansible.builtin.command:
+        argv: [docker, image, ls, -q, "-f", "dangling=true"]
+      register: _dangling
+      changed_when: false
+      check_mode: false
+      when: prune_dangling_images | bool
+
+    - name: "Prune | List unused volumes"
+      ansible.builtin.command:
+        argv: [docker, volume, ls, -q, "-f", "dangling=true"]
+      register: _volumes
+      changed_when: false
+      check_mode: false
+      when: prune_anonymous_volumes | bool
+
+    - name: "Prune | List old kernel packages apt no longer needs"
+      ansible.builtin.command:
+        argv: [apt-get, -s, autoremove, --purge]
+      register: _autoremove
+      changed_when: false
+      check_mode: false
+      when: prune_old_kernel_packages | bool
+
+    - name: "Prune | Work out the plan"
+      ansible.builtin.set_fact:
+        _plan_images: "{{ (_dangling.stdout_lines | default([])) + prune_images }}"
+        _plan_anon_volumes: "{{ (_volumes.stdout_lines | default([])) | select('match', '^[0-9a-f]{64}$') | list }}"
+        _plan_volumes: "{{ prune_volumes }}"
+        _plan_kernel: "{{ (_autoremove.stdout_lines | default([])) | select('match', '^Purg linux-(image|headers|modules|modules-extra|tools)-') | map('regex_replace', '^Purg (\\S+).*$', '\\1') | list }}"
+
+    - name: "Prune | Plan"
+      ansible.builtin.debug:
+        msg:
+          images: "{{ _plan_images }}"
+          volumes: "{{ _plan_anon_volumes + _plan_volumes }}"
+          paths: "{{ prune_files }}"
+          kernel_packages: "{{ _plan_kernel }}"
+
+    - name: "Prune | Remove images"
+      ansible.builtin.command:
+        argv: [docker, image, rm, "{{ item }}"]
+      loop: "{{ _plan_images }}"
+      changed_when: true
+
+    - name: "Prune | Remove volumes"
+      ansible.builtin.command:
+        argv: [docker, volume, rm, "{{ item }}"]
+      loop: "{{ _plan_anon_volumes + _plan_volumes }}"
+      changed_when: true
+
+    - name: "Prune | Remove paths"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ prune_files }}"
+
+    - name: "Prune | Purge old kernel packages"
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', 'purge', '-y'] + _plan_kernel }}"
+      changed_when: true
+      when: _plan_kernel | length > 0

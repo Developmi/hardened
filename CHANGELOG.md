@@ -8,6 +8,12 @@ status: active
 
 # Changelog
 
+## [9.7.0] - 2026-12-28
+
+### Added
+
+- `make prune-leftovers TARGET=<host>`: removes dangling images, anonymous volumes no container uses, and the images, named volumes and paths listed in `prune_images`, `prune_volumes` and `prune_files`. An image or volume that a container (running or stopped) still uses stops the run before anything is removed, system directories are refused, and `CHECK=1` prints the plan and removes nothing. `prune_old_kernel_packages` also purges kernel packages that apt no longer needs.
+
 ## [9.6.0] - 2026-12-28
 
 ### Changed
