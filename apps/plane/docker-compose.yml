@@ -104,7 +104,7 @@ services:
 
   plane-redis:
     <<: *common-hardening
-    image: ${PLANE_REDIS_IMAGE:-valkey/valkey:7.2.16-alpine@sha256:3056ae42eccb4cf4ef5e5a403a68f6dbd8038774456086c152961bb79a467c6d}
+    image: ${PLANE_REDIS_IMAGE:-valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66}
     container_name: plane-redis
     cap_drop:
       - ALL
