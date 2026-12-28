@@ -78,6 +78,9 @@ services:
     image: {{ grafana_image }}
     container_name: grafana
     restart: unless-stopped
+    # Loopback only: Tailscale Serve is the way in (never a routable interface).
+    ports:
+      - "127.0.0.1:3000:3000"
     volumes:
       - {{ app_base_dir }}/observability/grafana-data:/var/lib/grafana
       - {{ app_base_dir }}/observability/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro

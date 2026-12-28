@@ -70,10 +70,10 @@
         label: "{{ item.key }}"
 
     # ── Exposure ──────────────────────────────────────────────────────────────
-    - name: "THEN: The stack publishes no host port (reached only through the shared network)"
+    - name: "THEN: The stack publishes no routable host port (Grafana is loopback only, reached through Tailscale Serve)"
       ansible.builtin.assert:
         that:
-          - item.value.ports is not defined
+          - item.value.ports is not defined or (item.key == 'grafana' and item.value.ports == ['127.0.0.1:3000:3000'])
         fail_msg: "{{ item.key }} publishes {{ item.value.ports | default([]) }} on the host."
       loop: "{{ stack | dict2items }}"
       loop_control:

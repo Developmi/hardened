@@ -22,6 +22,16 @@
   tags: [l4-networking]
 
   tasks:
+    - name: "Preflight | Refuse the edge on a brain"
+      ansible.builtin.assert:
+        that: "'brain' not in group_names"
+        fail_msg: >-
+          Caddy is never installed on a brain: a brain is reached only through
+          Tailscale and publishes no web port. Target a muscle host
+          (make deploy-edge TARGET=<muscle host>); to clean an old edge from a
+          brain use make remove-edge TARGET=<brain host>.
+      tags: [l4-networking]
+
     - name: "Preflight | Assert backend task file exists"
       ansible.builtin.stat:
         path: "{{ playbook_dir }}/../../roles/L4_networking/caddy/tasks/{{ reverse_proxy_backend }}.yml"

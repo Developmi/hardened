@@ -68,7 +68,7 @@ BACKEND ?= caddy
 
 # Secrets management
 SOPS_FILE ?= $(if $(strip $(HARDENED_CONFIG)),$(HARDENED_CONFIG)/)inventory/group_vars/all/secrets.sops.yml
-SOPS_SAMPLE ?= inventory/group_vars/all/secrets.sops.yml.example
+SOPS_SAMPLE ?= config-template/inventory/group_vars/all/secrets.sops.yml.example
 
 # Teardown safety
 CONFIRM ?=
@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -400,9 +400,6 @@ config-init: ## Seed a private configuration directory from config-template/ [HA
 	@test -n "$(strip $(HARDENED_CONFIG))" || { echo "Set HARDENED_CONFIG=/path/to/private-repo"; exit 1; }
 	@mkdir -p "$(HARDENED_CONFIG)/inventory/host_vars" "$(HARDENED_CONFIG)/inventory/group_vars/all"
 	@cp -rn config-template/. "$(HARDENED_CONFIG)/"
-	@cp -n inventory/hosts.ini.example "$(HARDENED_CONFIG)/inventory/hosts.ini.example"
-	@cp -n inventory/host_vars/*.example "$(HARDENED_CONFIG)/inventory/host_vars/"
-	@cp -n inventory/group_vars/all/ingress.yml.example inventory/group_vars/all/secrets.sops.yml.example "$(HARDENED_CONFIG)/inventory/group_vars/all/"
 	@echo "Seeded $(HARDENED_CONFIG) (existing files kept). Copy each *.example to its real name and edit; see its README.md."
 
 check-config: ## Refuse unencrypted secrets or key material in the private configuration [HARDENED_CONFIG=...]
@@ -456,10 +453,14 @@ deploy-engine: ## Deploy hardened Docker Engine runtime (L6) [TARGET=<host>]
 	@echo "=== L6: Docker Engine Runtime ==="
 	$(ANSIBLE_RUN) playbooks/l6/engine.yml $(ANSIBLE_FLAGS)
 
-deploy-edge: ## Deploy Caddy WAF Ingress (L4) [TARGET=brain] [BACKEND=caddy]
-	@EDGE_TARGET="$(if $(TARGET),$(TARGET),brain)"; \
+deploy-edge: ## Deploy Caddy WAF Ingress (L4) on muscle hosts, never on a brain [TARGET=muscle] [BACKEND=caddy]
+	@EDGE_TARGET="$(if $(TARGET),$(TARGET),muscle)"; \
 	echo "=== L4: Edge Proxy ($(BACKEND) on $$EDGE_TARGET) ==="; \
 	$(ANSIBLE_RUN) playbooks/l4/edge.yml $(ANSIBLE_FLAGS) --limit "$$EDGE_TARGET" -e reverse_proxy_backend=$(BACKEND) -e target_group="$$EDGE_TARGET"
+
+remove-edge: ## Remove an old Caddy edge from a brain (a brain publishes no web port) TARGET=<brain host> [CHECK=1]
+	@test -n "$(TARGET)" || { echo "Set TARGET=<brain host>"; exit 1; }
+	$(ANSIBLE_RUN) playbooks/l4/edge-remove.yml $(ANSIBLE_FLAGS)
 
 deploy-apps: ## Install the application pull machinery (L5) [TARGET=<host>]; prints the age recipient and deploy key to register
 	@$(MAKE) --no-print-directory check-config
@@ -602,7 +603,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-public-addresses check-cloudflare-ranges remove-edge check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -646,6 +647,18 @@ check-check-mode-reads: ## Self-test: the shared userns detection must read the 
 
 check-config-tests: ## Self-test check-config: a repeated key in the private configuration is refused
 	@bash tests/check-config/run.sh
+
+check-config-init: ## Self-test config-init: one template location, complete seed, no stray example files
+	@bash tests/config-init/run.sh
+
+check-brain-edge: ## Self-test: no Caddy on a brain, managed removal, Grafana only on the tailnet
+	@bash tests/brain-edge/run.sh
+
+check-cloudflare-ranges: ## Compare the Cloudflare ranges with the official lists (needs network; run before a release)
+	@$(PKG) run python scripts/check_cloudflare_ranges.py
+
+check-public-addresses: ## Fail when a tracked file carries a bare address outside the placeholder ranges
+	@bash tests/public-addresses/run.sh
 
 check-deploy-check: ## Self-test: every deploy-* target passes --check --diff with CHECK=1 and never without it
 	@bash tests/deploy-check/run.sh

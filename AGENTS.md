@@ -76,6 +76,7 @@ All new documentation PRs must follow this rule. Existing docs grandfathered - r
 ## Phase Order Note (MUST)
 
 - L4 (caddy) and L6 (portainer) create the shared Docker network; L3 (observability stack) consumes it. Deploy L4/L6 network creation before L3, or expect the interactive gate.
+- A brain never runs Caddy (it is reached only through Tailscale, `make deploy-edge` refuses it): on a brain the L3 stack creates its own network (`observability_stack_network_external: false` in `inventory/group_vars/brain/main.yml`), so the gate above does not apply there.
 
 ## App Compose Networks (MUST)
 

@@ -1,31 +1,10 @@
 ---
 # =============================================================================
-# BRAIN SERVER - FIREWALL CONFIGURATION
+# BRAIN - FIREWALL
 # =============================================================================
-# Brain-specific firewall variables (Cluster Manager node)
-# Automatically applied to all hosts in [brain] group
+# Closed by default (see roles/L2_compliance/defaults/main.yml): a brain opens no
+# public web port and no public SSH. SSH, metrics and Grafana (Tailscale Serve,
+# tailscale_serve_* in main.yml) are reachable on the Tailscale interface only.
 # =============================================================================
-
-# --- SSH Access ---
-firewall_allow_ssh_public: true
-firewall_ssh_rate_limit: true
-firewall_ssh_rate_limit_connections: "10/minute"
-
-# --- Web Traffic ---
-# Public web access (80/443 TCP+UDP) is gated on group membership
-# ('brain' in group_names) in the L2 firewall rules - NOT by variables here.
-# Legacy firewall_allow_http/firewall_allow_https were removed: nothing consumed them.
-
-# --- Docker Cluster ---
-firewall_allow_docker_ssh: true # Allow containers to access SSH
-firewall_docker_network_range: "172.16.0.0/12"
-
-# =============================================================================
-# ROLE-SPECIFIC BEHAVIOR
-# =============================================================================
-# Brain servers are:
-# - Docker Cluster Manager nodes
-# - Primary orchestration and control plane
-# - Accessible via public IP with rate limiting (Hetzner backup)
-# - Full VPN access for management via Tailscale
-# =============================================================================
+firewall_public_web_ports: []
+firewall_public_web_sources: []

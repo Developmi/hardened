@@ -206,15 +206,13 @@ apps/
 │       └── fastapi/               # community example (legacy layout, excluded)
 inventory/
 ├── hosts.ini                  # Main inventory - host definitions and groups
-├── hosts.ini.example          # Template for new deployments
 ├── hosts.ini.test             # Stub inventory for CI validation
 ├── group_vars/
 │   ├── all/                   # Global variables (images, main config, secrets)
 │   │   ├── main.yml
 │   │   ├── images.yml
 │   │   ├── secrets.sops.yml   # SOPS + age encrypted (strict SSOT)
-│   │   ├── secrets.yml        # Tailscale trio only (Ansible Vault, until gate D4)
-│   │   └── secrets.yml.example
+│   │   └── secrets.yml        # Tailscale trio only (Ansible Vault, until gate D4)
 │   ├── brain/                 # Control-plane node variables
 │   │   ├── main.yml
 │   │   ├── packages.yml
@@ -260,12 +258,12 @@ The Makefile is the primary operational interface. All targets run through the `
 
 #### Secrets (SOPS)
 
-| Target         | Description                                                     |
-| -------------- | --------------------------------------------------------------- |
-| `sops-init`    | Copy `secrets.sops.yml.example` → `secrets.sops.yml` if missing |
-| `sops-encrypt` | Encrypt the SOPS secrets file in place (age key required)       |
-| `sops-edit`    | Edit the SOPS secrets file (decrypts to $EDITOR, re-encrypts)   |
-| `sops-view`    | View the SOPS secrets file                                      |
+| Target         | Description                                                                         |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `sops-init`    | Copy `config-template/.../secrets.sops.yml.example` → `secrets.sops.yml` if missing |
+| `sops-encrypt` | Encrypt the SOPS secrets file in place (age key required)                           |
+| `sops-edit`    | Edit the SOPS secrets file (decrypts to $EDITOR, re-encrypts)                       |
+| `sops-view`    | View the SOPS secrets file                                                          |
 
 #### Deploy
 

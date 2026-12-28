@@ -690,15 +690,15 @@
         edge_strict: "{{ edge_slurp.results[1].content | b64decode }}"
         edge_compose: "{{ edge_slurp.results[2].content | b64decode }}"
         edge_logrotate: "{{ edge_slurp.results[3].content | b64decode }}"
-        edge_golden: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/golden/Caddyfile.brain') | trim }}"
+        edge_golden: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/golden/Caddyfile.muscle') | trim }}"
 
     # Whitespace is normalized on both sides: the deploy runs `caddy fmt`, so only
     # the directives and their order are the contract.
-    - name: "THEN: The default (brain) Caddyfile only gained the Cloudflare IPv6 ranges"
+    - name: "THEN: The default (muscle) Caddyfile only gained the Cloudflare IPv6 ranges"
       ansible.builtin.assert:
         that:
           - (edge_default.split('\n') | map('trim') | reject('equalto', '') | join('\n')) == edge_golden
-        fail_msg: "SDD Failed: the default render drifted from golden/Caddyfile.brain"
+        fail_msg: "SDD Failed: the default render drifted from golden/Caddyfile.muscle"
         success_msg: "Default render matches the pinned golden file"
 
     - name: "THEN: Default render keeps {remote_host} and never uses {client_ip} or client_ip_headers"

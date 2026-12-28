@@ -6,7 +6,7 @@
 # Read-only checks: container state, host-side health endpoint, admin API
 # readiness, published ports, network attachments and file permissions.
 #
-# Targets the [ingress] group by default (brain + muscle). Conditional checks
+# Targets the [ingress] group by default (muscle hosts; a brain never runs Caddy). Conditional checks
 # are driven by group_vars: caddy_ui_enabled / caddy_admin_enabled.
 # Uses shell + assert only (no community.docker modules) - consistent with the
 # role's runtime assert style.

@@ -9,8 +9,8 @@
 # Core routing
 # ------------------------------------------------------------------------------
 reverse_proxy_backend: caddy
-caddy_type: brain
-caddy_node_id: brain-1
+caddy_type: muscle
+caddy_node_id: muscle-1
 
 # ------------------------------------------------------------------------------
 # Caddy system user
@@ -73,33 +73,33 @@ ingress_services:
     domain: test.example.com
     upstream: 127.0.0.1:8080
     security_profile: default
-    target_group: brain
+    target_group: muscle
   - name: api-contract
     client: testclient
     domain: api.example.com
     upstream: 127.0.0.1:8080
     security_profile: default
-    target_group: brain
+    target_group: muscle
     ui_managed: true
   - name: wildcard-contract
     client: testclient
     domain: '*.example.com'
     upstream: 127.0.0.1:8080
     security_profile: default
-    target_group: brain
+    target_group: muscle
     ui_managed: true
   - name: plain-contract
     client: testclient
     domain: plain.example.com
     upstream: 127.0.0.1:8080
     security_profile: waf
-    target_group: brain
+    target_group: muscle
   - name: std-contract
     client: testclient
     domain: std.example.com
     upstream: 127.0.0.1:8080
     security_profile: default
-    target_group: brain
+    target_group: muscle
     proxy_headers:
       standard: true
   - name: ws-std-contract
@@ -107,7 +107,7 @@ ingress_services:
     domain: wsstd.example.com
     upstream: 127.0.0.1:8080
     security_profile: default
-    target_group: brain
+    target_group: muscle
     proxy_headers:
       standard: true
       websocket: true
@@ -116,7 +116,7 @@ ingress_services:
     domain: ws.example.com
     upstream: 127.0.0.1:8080
     security_profile: waf
-    target_group: brain
+    target_group: muscle
     proxy_headers:
       websocket: true
 

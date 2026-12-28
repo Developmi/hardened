@@ -18,7 +18,7 @@
     fail_msg: >-
       caddy_node_id is missing for {{ inventory_hostname }}.
       Set this per host as an inline inventory variable in inventory/hosts.ini.
-      Example: brain-1 ansible_host=... caddy_node_id=brain-1
+      Example: muscle-1 ansible_host=... caddy_node_id=muscle-1
     success_msg: "caddy_node_id is valid: {{ caddy_node_id }}."
   tags: [l4-networking, certs]
 

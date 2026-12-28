@@ -22,3 +22,13 @@ monitoring_port: 9100
 
 # Backup configuration
 enable_backups: true
+
+# A brain is reached only through Tailscale: no domain, no Caddy, no public web port.
+# Grafana listens on loopback and Tailscale Serve publishes it on the tailnet over HTTPS
+# (https://<brain>.<tailnet>.ts.net); the firewall opens that port on tailscale0 only.
+tailscale_serve_enabled: true
+tailscale_serve_port: "443"
+tailscale_serve_target: "3000"
+
+# The observability stack creates its own network: there is no edge on a brain to do it.
+observability_stack_network_external: false

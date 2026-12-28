@@ -5,7 +5,7 @@
 #   Layer 1 | SOPS (secrets.sops.yml)      → certs (privkeys), API keys, UI tokens
 #   Layer 2 | Ingress (ingress.yml)        → domains, upstreams, routes, security profiles
 #   Layer 3 | inventory (hosts.ini)       → caddy_node_id, waf_mode_default (per host)
-#   Layer 4 | group_vars (brain|muscle)   → caddy_type, caddy_admin_enabled (group defaults)
+#   Layer 4 | group_vars (muscle)   → caddy_type, caddy_admin_enabled (group defaults)
 #
 # L4-NETWORKING / EDGE (SDD l4-networking-edge):
 #   Per-client cert path: /etc/caddy/certs/<client>/fullchain.pem
@@ -22,7 +22,7 @@
 #
 # ROUTING: for-loop iterates ingress_services, skipping entries whose target_group
 # does not intersect with the current node's group_names OR match caddy_node_id.
-# target_group examples: "muscle" | "brain" | "muscle-1" | ["muscle-1", "brain-1"]
+# target_group examples: "muscle" | "muscle-1" | ["muscle-1", "muscle-2"]
 #
 # UI-MANAGED SITES (caddy-waf-ui contract, D2):
 #   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),
@@ -226,7 +226,7 @@
 #     upstream: my-app-container:8080
 #     target_group: muscle
 #     security_profile: public_waf
-#     client: "client_example"           # required: drives cert path + routing (see secrets.yml.example)
+#     client: "client_example"           # required: drives cert path + routing (see config-template secrets.yml.example)
 #     tls_client_auth: cloudflare        # optional, enables Origin Pull
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:

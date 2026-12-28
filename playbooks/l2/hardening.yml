@@ -152,6 +152,7 @@
             status_code: 200
             return_content: true
           register: tailscale_acl_oauth_token
+          check_mode: false # read-only: the simulation needs the token to validate the policy
           no_log: true
 
         - name: Store short-lived ACL API token
@@ -178,6 +179,7 @@
             body_format: json
             body: "{{ tailscale_acl_policy }}"
             status_code: 200
+          check_mode: false # validation only; the apply below stays skipped in check mode
           no_log: true
 
         - name: Apply Tailscale ACLs via API

@@ -169,7 +169,7 @@ See `.github/workflows/` for workflow definitions.
 ### Documentation
 
 - Update README.md when adding new features.
-- Document new variables in `group_vars/all/secrets.yml.example` (SOPS secrets) or `inventory/group_vars/all/managers/portainer.yml` (manager defaults).
+- Document new variables in `config-template/inventory/group_vars/all/secrets.yml.example` (SOPS secrets) or `inventory/group_vars/all/managers/portainer.yml` (manager defaults).
 - Include inline comments for complex logic.
 
 ## Security Considerations

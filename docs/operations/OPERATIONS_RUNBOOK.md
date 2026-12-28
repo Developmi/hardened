@@ -1347,3 +1347,11 @@ per-host timers on muscle, remote dump over the tailnet, or DB placement.
 ---
 
 Miguel Lozano, 2026
+
+## Brain access: Tailscale only
+
+A brain publishes no web port and never runs Caddy. SSH, metrics and Grafana are reachable on the tailnet only.
+
+- **Grafana**: listens on `127.0.0.1:3000` and Tailscale Serve publishes it over HTTPS at `https://<brain>.<tailnet>.ts.net` (`tailscale_serve_*` in `inventory/group_vars/brain/main.yml`; the firewall opens that port on `tailscale0` only). Set `observability_grafana_root_url` to that address. Serve was chosen over binding the container to the Tailscale address because it needs no interface address at container start (no boot-order race), terminates TLS with a Tailscale certificate and keeps Grafana off every routable interface.
+- **Old edge on a brain**: `make remove-edge TARGET=<brain host> CHECK=1` shows what would be removed, then run it without `CHECK=1`.
+- **Cloudflare ranges** (muscle 443 allow-list): `make check-cloudflare-ranges` compares `inventory/group_vars/all/cloudflare.yml` with the official lists; run it before each release and whenever Cloudflare announces a change, update the file and redeploy hardening on the muscles.

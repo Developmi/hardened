@@ -5,7 +5,10 @@ SOPS-encrypted secrets and application folders. No code lives here; the Ansible 
 stays in the public hardened repository.
 
 Create it with `make config-init HARDENED_CONFIG=/path/to/private-repo` (run in hardened),
-then copy each `*.example` file to its real name and edit it.
+then copy each `*.example` file to its real name and edit it
+(`inventory/hosts.ini.example`, `inventory/group_vars/all/ingress.yml.example`,
+`inventory/group_vars/all/secrets.sops.yml.example`, `hosts/example-host.yml.example`).
+This folder is the single source of every example; the public `inventory/` holds none.
 
 ## Layout
 

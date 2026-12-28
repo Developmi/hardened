@@ -20,7 +20,7 @@ _(Source: ARCHITECTURE.md §7)_
 
 You need to understand what each class does before assigning one.
 
-**Capability summary** - `brain` nodes are management (Portainer, Grafana, backups, ingress control); `muscle` nodes run application workloads. For the full capability matrix (backups, observability, CrowdSec, Tailscale auth, nftables policy, fail2ban bantime, etc.), see [ARCHITECTURE.md §7 - Capability Matrix](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
+**Capability summary** - `brain` nodes are management (Portainer, Grafana, backups; reached only through Tailscale, no edge proxy); `muscle` nodes run application workloads. For the full capability matrix (backups, observability, CrowdSec, Tailscale auth, nftables policy, fail2ban bantime, etc.), see [ARCHITECTURE.md §7 - Capability Matrix](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
 
 **Role summary** - `brain` and `muscle` get the full L1-L6 role stack (with brain-only management roles). For the complete per-class allowed-roles table, see [ARCHITECTURE.md §7 - Allowed Roles per Class](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
 
@@ -30,7 +30,7 @@ You need to understand what each class does before assigning one.
 
 **Brain vs muscle roles** - both run Docker, but with different purposes:
 
-- **brain** = operations + observability (runs Docker, monitoring stack, edge proxy, backup orchestration)
+- **brain** = operations + observability (runs Docker, monitoring stack, backup orchestration; no Caddy and no public port, reached only through Tailscale)
 - **muscle** = application runtime (runs Docker, application containers, backup-db for databases)
 
 The suite does NOT deploy applications - it prepares the hardened foundation. Application deployment is the operator's responsibility using reference profiles at `apps/`.
@@ -64,10 +64,10 @@ Add the host to the matching Ansible group in your inventory file:
 ```ini
 # inventory/hosts.ini
 [brain]
-brain-1 ansible_host=100.125.56.109 ansible_user=automation public_ip=178.104.18.57 node_role=management caddy_node_id=brain-1
+brain-1 ansible_host=100.64.0.11 ansible_user=automation public_ip=203.0.113.11 node_role=management caddy_node_id=brain-1
 
 [muscle]
-muscle-1 ansible_host=100.66.224.76 ansible_user=automation public_ip=150.136.240.35 node_role=worker caddy_node_id=muscle-1
+muscle-1 ansible_host=100.64.0.12 ansible_user=automation public_ip=203.0.113.12 node_role=worker caddy_node_id=muscle-1
 ```
 
 ### Step 3 - Verify group_vars are loaded

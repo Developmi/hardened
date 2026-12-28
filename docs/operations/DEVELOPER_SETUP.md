@@ -57,7 +57,7 @@ make install-collections
 
 ```bash
 # Copy the SOPS sample and encrypt it with your age key
-cp inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml
+cp config-template/inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.sops.yml
 make sops-encrypt
 
 # Verify secrets are readable
