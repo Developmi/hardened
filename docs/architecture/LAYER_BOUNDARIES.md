@@ -101,7 +101,7 @@ OpenSource surface. Audit trail: `docs/compliance/evidence/L0_AUDIT.md`.
 ## Layer L1 - OS Baseline
 
 **Tag**: `l1-os-baseline`
-**Directories**: `roles/L1_os_baseline/general/`, `roles/L1_os_baseline/debian_12/`, `roles/L1_os_baseline/ubuntu_22.04/`. `debian_12/` is the shared task set for Debian 12 and 13, and `ubuntu_22.04/` the shared task set for Ubuntu 22.04, 24.04 and 26.04 (the dispatcher picks by OS version; per-release differences are conditionals)
+**Directories**: `roles/L1_os_baseline/general/`, `roles/L1_os_baseline/debian/`, `roles/L1_os_baseline/ubuntu/`. `debian/` is the shared task set for Debian 12 and 13, and `ubuntu/` the shared task set for Ubuntu 22.04, 24.04 and 26.04 (the dispatcher picks by OS version; per-release differences are conditionals)
 **Playbooks**: `playbooks/site.yml` (L1)
 
 ### Responsibility

@@ -10,6 +10,11 @@ status: active
 
 ## [9.9.1] - 2026-12-28
 
+### Changed
+
+- `roles/L1_os_baseline/debian_12` and `ubuntu_22.04` are now `debian` and `ubuntu`: they are the shared task sets for every supported release (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04). No variable or behavior changes.
+- Ubuntu 26.04 is tested in the Molecule L1 scenario in CI, next to Debian 12 and 13 and Ubuntu 22.04 and 24.04.
+
 ### Fixed
 
 - Tier1 no longer fails every run on a Valkey that keeps nothing on disk: it is skipped with a clear log line only when its configuration shows persistence is off (`save` empty and `appendonly no`, read from the server or, when it asks for a password, from its own command line). A Valkey that may persist and cannot be dumped is still a failure.

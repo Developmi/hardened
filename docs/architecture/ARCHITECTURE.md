@@ -47,8 +47,8 @@ stack/
 ├── roles/
 │   ├── L1_os_baseline/                 ← L1
 │   │   ├── general/                    ← L1 (package manager, update/hold, OS baseline)
-│   │   ├── debian_12/
-│   │   └── ubuntu_22.04/
+│   │   ├── debian/
+│   │   └── ubuntu/
 │   ├── L2_compliance/                  ← L2
 │   │   ├── general/                    ← L2 (ssh, firewall, fail2ban, kernel, user_hardening, tailscale, security)
 │   │   └── nist_800_53/                ← L2 (NIST/CIS evidence, CrowdSec)

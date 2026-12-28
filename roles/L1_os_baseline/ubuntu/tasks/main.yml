@@ -67,9 +67,9 @@
   tags: [l1-os-baseline, ubuntu]
 
 - name: "L1 | Configure unattended-upgrades (Ubuntu 22.04)"
-  ansible.builtin.include_tasks: ubuntu_22.04/tasks/unattended_upgrades.yml
+  ansible.builtin.include_tasks: ubuntu/tasks/unattended_upgrades.yml
   tags: [l1-os-baseline]
 
 - name: "L1 | Blacklist insecure kernel modules (Ubuntu 22.04)"
-  ansible.builtin.include_tasks: ubuntu_22.04/tasks/kernel_modules.yml
+  ansible.builtin.include_tasks: ubuntu/tasks/kernel_modules.yml
   tags: [l1-os-baseline, ubuntu]

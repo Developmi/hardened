@@ -7,16 +7,16 @@
   ansible.builtin.include_tasks: general/tasks/main.yml
   tags: [l1-os-baseline]
 
-- name: "L1 | Include Debian 12/13 specific tasks (shared debian_12 task set)"
-  ansible.builtin.include_tasks: debian_12/tasks/main.yml
+- name: "L1 | Include Debian 12/13 specific tasks (shared debian task set)"
+  ansible.builtin.include_tasks: debian/tasks/main.yml
   when:
     - ansible_facts["distribution"] == "Debian"
     - ansible_facts['distribution_version'] is version("12", ">=")
     - ansible_facts['distribution_version'] is version("14", "<")
   tags: [l1-os-baseline, debian]
 
-- name: "L1 | Include Ubuntu 22.04/24.04/26.04 specific tasks (shared ubuntu_22.04 task set)"
-  ansible.builtin.include_tasks: ubuntu_22.04/tasks/main.yml
+- name: "L1 | Include Ubuntu 22.04/24.04/26.04 specific tasks (shared ubuntu task set)"
+  ansible.builtin.include_tasks: ubuntu/tasks/main.yml
   when:
     - ansible_facts["distribution"] == "Ubuntu"
     - ansible_facts['distribution_version'] in l1_supported_ubuntu_versions
