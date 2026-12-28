@@ -22,7 +22,7 @@ SAFE_NETS = [ipaddress.ip_network(n) for n in (
 SAFE_VALUES = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "1.2.3.4", "100.101.102.103",
                "26.9.19.9", "26.3.17.56", "172.80.0.0", "172.0.0.0"}
 SKIP_FILES = {"uv.lock", "CHANGELOG.md", ".secrets.baseline", "docs/operations/VERSION_PINS.md",
-              "docs/operations/COMPATIBILITY_MATRIX.md"}
+              "docs/operations/COMPATIBILITY_MATRIX.md", "tests/public-addresses/run.sh"}
 SKIP_PREFIXES = ("vex/", "docs/assets/", "molecule/L4_networking/golden/")  # Cloudflare ranges, binaries
 
 

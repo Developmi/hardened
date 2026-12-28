@@ -29,6 +29,16 @@ out="$(ansible -i "$WORK/inv.ini" playbooks/l4/edge-remove.yml --limit brain-x -
 check "removal on a clean brain succeeds" test $? -eq 0
 check "removal on a clean brain changes nothing" grep -q 'changed=0' <<<"$out"
 
+# 2b. A check-mode run never changes anything: a recording stand-in for docker sees only read-only calls.
+mkdir -p "$WORK/srv2/ingress" "$WORK/bin"
+: >"$WORK/srv2/ingress/docker-compose.yml"
+printf '#!/bin/sh\necho "$*" >>"%s/docker.log"\n' "$WORK" >"$WORK/bin/docker"
+chmod +x "$WORK/bin/docker"
+: >"$WORK/docker.log"
+PATH="$WORK/bin:$PATH" ansible -i "$WORK/inv.ini" playbooks/l4/edge-remove.yml --limit brain-x --check -e app_base_dir="$WORK/srv2" -e edge_remove_cert_dir="$WORK/certs2" -e ansible_become=false >/dev/null 2>&1
+check "check mode keeps the edge compose file" test -f "$WORK/srv2/ingress/docker-compose.yml"
+check "check mode only reads from docker" bash -c "! grep -Eq '^(rm|compose|image rm)' '$WORK/docker.log'"
+
 # 3. Brain is not an ingress host in the template, Makefile default edge target is a muscle.
 check "template ingress group has no brain" bash -c "! awk '/^\[ingress:children\]/{f=1;next} /^\[/{f=0} f' '$ROOT/config-template/inventory/hosts.ini.example' | grep -qx brain"
 check "deploy-edge defaults to muscle" bash -c "grep -A1 '^deploy-edge:' '$ROOT/Makefile' | grep -q 'EDGE_TARGET=\"\$(if \$(TARGET),\$(TARGET),muscle)\"'"

@@ -45,7 +45,6 @@
       register: _edge_rm
       changed_when: "'No such container' not in _edge_rm.stderr and _edge_rm.stdout | length > 0"
       failed_when: false
-      check_mode: false
       when: _edge_compose.stat.exists
 
     - name: "Remove | Delete the edge compose directory and origin certificates"
