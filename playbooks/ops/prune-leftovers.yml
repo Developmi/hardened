@@ -28,11 +28,12 @@
   environment:
     DEBIAN_FRONTEND: noninteractive
   tasks:
-    - name: "Prune | Refuse a protected or relative path"
+    - name: "Prune | Refuse a protected, relative or unclear path"
       ansible.builtin.assert:
         that:
           - item is match('^/')
-          - (item | regex_replace('/+$', '')) not in prune_protected_paths
+          - item is not search('(^|/)\\.{1,2}(/|$)')
+          - ('/' ~ (item | regex_replace('/+', '/') | regex_replace('^/|/$', ''))) not in prune_protected_paths
         fail_msg: "{{ item }} is not a path this playbook may remove."
       loop: "{{ prune_files }}"
 
@@ -68,6 +69,14 @@
       check_mode: false
       when: prune_dangling_images | bool
 
+    - name: "Prune | List the images containers use"
+      ansible.builtin.command:
+        argv: [docker, ps, -a, --format, "{{ '{{.Image}}' }}"]
+      register: _container_images
+      changed_when: false
+      check_mode: false
+      when: prune_dangling_images | bool
+
     - name: "Prune | List unused volumes"
       ansible.builtin.command:
         argv: [docker, volume, ls, -q, "-f", "dangling=true"]
@@ -86,7 +95,7 @@
 
     - name: "Prune | Work out the plan"
       ansible.builtin.set_fact:
-        _plan_images: "{{ (_dangling.stdout_lines | default([])) + prune_images }}"
+        _plan_images: "{{ ((_dangling.stdout_lines | default([])) | reject('in', _container_images.stdout_lines | default([])) | list) + prune_images }}"
         _plan_anon_volumes: "{{ (_volumes.stdout_lines | default([])) | select('match', '^[0-9a-f]{64}$') | list }}"
         _plan_volumes: "{{ prune_volumes }}"
         _plan_kernel: "{{ (_autoremove.stdout_lines | default([])) | select('match', '^Purg linux-(image|headers|modules|modules-extra|tools)-') | map('regex_replace', '^Purg (\\S+).*$', '\\1') | list }}"

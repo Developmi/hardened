@@ -12,7 +12,8 @@ play() { (cd "$ROOT" && PATH="$WORK/bin:$PATH" ANSIBLE_CONFIG="$ROOT/ansible.cfg
 H64="$(printf 'a%.0s' {1..64})"
 mkdir -p "$WORK/bin" "$WORK/state" "$WORK/junk/old"
 printf '[all]\nhost-x ansible_connection=local ansible_python_interpreter=/usr/bin/python3\n' >"$WORK/inv.ini"
-printf 'img1\nimg2\n' >"$WORK/state/dangling"
+printf 'img1\nimg2\nimgbusy\n' >"$WORK/state/dangling"
+echo imgbusy >"$WORK/state/container_images"
 printf '%s\nkeepme\n' "$H64" >"$WORK/state/vols"
 printf 'old-image:1\n' >"$WORK/state/images"
 printf 'busy-image:1\n' >>"$WORK/state/images"
@@ -27,7 +28,7 @@ case "\$1 \$2" in
   "image ls") case "\$*" in *dangling=true*) cat "\$S/dangling";; *) grep -x "\$4" "\$S/images";; esac;;
   "volume ls") cat "\$S/vols";;
   "volume inspect") grep -x "\$3" "\$S/namedvols" >/dev/null && echo "\$3";;
-  "ps -a") case "\$*" in *ancestor=*) cat "\$S/users_\${4#ancestor=}" 2>/dev/null;; *volume=*) cat "\$S/volusers_\${4#volume=}" 2>/dev/null;; esac;;
+  "ps -a") case "\$*" in *--format*) cat "\$S/container_images" 2>/dev/null;; *ancestor=*) cat "\$S/users_\${4#ancestor=}" 2>/dev/null;; *volume=*) cat "\$S/volusers_\${4#volume=}" 2>/dev/null;; esac;;
 esac
 exit 0
 STUB
@@ -50,6 +51,7 @@ check "check mode lists what would go" grep -q 'old-image:1' "$WORK/out1"
 play -e '{"prune_images":["old-image:1"],"prune_volumes":["oldvol"],"prune_old_kernel_packages":true}' >"$WORK/out2" 2>&1
 check "real run succeeds" grep -q 'failed=0' "$WORK/out2"
 check "dangling images are removed" grep -q '^image rm img1' "$WORK/docker.log"
+check "a dangling image a container still uses is kept" bash -c "! grep -q '^image rm imgbusy' '$WORK/docker.log'"
 check "an anonymous volume is removed" grep -q "^volume rm $H64" "$WORK/docker.log"
 check "a named unused volume is kept by the anonymous sweep" bash -c "! grep -q '^volume rm keepme' '$WORK/docker.log'"
 check "a listed image is removed" grep -q '^image rm old-image:1' "$WORK/docker.log"
@@ -70,6 +72,9 @@ check "a volume in use is not removed" bash -c "! grep -q '^volume rm busyvol' '
 # 4. Files: removed when listed, and a protected path is refused.
 play -e "{\"prune_files\":[\"$WORK/junk/old\"],\"prune_dangling_images\":false,\"prune_anonymous_volumes\":false}" >/dev/null 2>&1
 check "a listed path is removed" test ! -e "$WORK/junk/old"
-play -e '{"prune_files":["/srv"],"prune_dangling_images":false,"prune_anonymous_volumes":false}' >"$WORK/out5" 2>&1
-check "a protected path is refused" bash -c "! grep -q 'failed=0' '$WORK/out5'"
+# The refusal is checked in check mode, so a guard that fails can never remove a real path.
+for bad in /srv / // /srv/ /srv/. /srv/../etc relative/dir; do
+    play --check -e "{\"prune_files\":[\"$bad\"],\"prune_dangling_images\":false,\"prune_anonymous_volumes\":false}" >"$WORK/out5" 2>&1
+    check "a protected or unclear path is refused: $bad" bash -c "! grep -q 'failed=0' '$WORK/out5'"
+done
 exit "$fail"
