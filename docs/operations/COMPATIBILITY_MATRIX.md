@@ -53,7 +53,8 @@ _(Note: Both distributions use AppArmor as the default security module.)_
 
 - Any operating system other than Debian 12, Debian 13 and Ubuntu 22.04, 24.04 and 26.04 is not supported and not tested.
 - Debian 13, Ubuntu 24.04 and Ubuntu 26.04 on arm64 are not tested.
-- Ubuntu 24.04 and 26.04 were validated in a lab VM only (no production host has run them yet).
+- Ubuntu 24.04 and 26.04 were validated in a lab VM only (no production host has run them yet). Ubuntu 24.04 also runs in the Molecule L1 scenario; Ubuntu 26.04 has no Molecule platform and no automated CI run (CI only checks that its Docker pin exists).
+- Debian 12 and 13 share the `debian_12` task set; Ubuntu 22.04, 24.04 and 26.04 share the `ubuntu_22.04` task set.
 
 ### How an OS becomes supported
 
