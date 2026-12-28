@@ -28,6 +28,12 @@
         file: vars.yml
       tags: [always]
 
+    # group_vars are not loaded by molecule; the Cloudflare ranges have one source file.
+    - name: Include the shared Cloudflare ranges
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/all/cloudflare.yml"
+      tags: [always]
+
     # ---------------------------------------------------------------------------
     # Set dynamic facts required by the role but not in vars.yml
     # ---------------------------------------------------------------------------

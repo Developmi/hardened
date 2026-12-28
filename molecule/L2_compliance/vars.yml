@@ -71,3 +71,9 @@ app_base_dir: /opt/user/apps/dummy
 
 # Exercise the metrics-exporter branch of the firewall template.
 enable_metrics_exporters: true
+
+# ─── Public web exposure (muscle-style: 443/tcp from the allowed ranges only) ─
+firewall_public_web_ports: [443]
+firewall_public_web_sources:
+  - 198.51.100.0/24
+  - 2001:db8::/32

@@ -31,3 +31,12 @@ nftables_extra_input_rules: []
 # Empty by default: containers get ICMP only. Published ports and
 # container-to-container traffic do not need an entry here.
 docker_to_host_tcp_ports: []
+
+# Public web exposure: closed by default. A role opens it from group_vars.
+# firewall_public_web_ports: TCP ports reachable from the Internet (host listeners and
+#   container-published ports alike); empty = nothing, which is what a brain needs.
+# firewall_public_web_sources: IPv4/IPv6 ranges allowed to reach them (Cloudflare for a
+#   muscle). Empty with ports set = any source.
+# HTTP/3 (443/udp) and port 80 are not opened by this switch.
+firewall_public_web_ports: []
+firewall_public_web_sources: []

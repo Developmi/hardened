@@ -76,7 +76,7 @@ Client devices connect to the cluster strictly as client nodes on the private Ta
 
 1. **No Inbound Public Ports**: Client workstations must not listen on public IPv4/IPv6 interfaces.
 2. **Tailscale Multi-Factor Authentication (MFA)**: Operators authenticate into Tailscale using a corporate IdP or GitHub OAuth with WebAuthn/FIDO2 MFA.
-3. **ACL Enforcement**: The Tailscale ACL policy ([roles/L2_compliance/general/templates/tailscale/tailscale-acls.json.j2](file:///mnt/Workspace/_03_INFRA/developmi-platform/roles/L2_compliance/general/templates/tailscale/tailscale-acls.json.j2)) restricts operator traffic strictly to authorized management ports (`tag:brain:22`, `tag:muscle:22`, `tag:muscle:8443`).
+3. **ACL Enforcement**: The Tailscale ACL policy ([roles/L2_compliance/general/templates/tailscale/tailscale-acls.json.j2](../../roles/L2_compliance/general/templates/tailscale/tailscale-acls.json.j2)) restricts operator traffic strictly to authorized management ports (`tag:brain:22`, `tag:muscle:22`, `tag:muscle:8443`).
 
 ---
 

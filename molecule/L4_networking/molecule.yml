@@ -18,7 +18,7 @@ platforms:
     cgroupns_mode: host
     privileged: true
     groups:
-      - brain
+      - muscle
 provisioner:
   name: ansible
   config_options:

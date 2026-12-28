@@ -55,7 +55,7 @@ not quotes.
 
 | Node Type  | Role                 | Resources (guideline)            | Est. Monthly Cost (USD) | Notes                                                                                                                     |
 | ---------- | -------------------- | -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **brain**  | Management node      | 4 vCPU, 8 GB RAM, 80 GB SSD      | $20–$40                 | Moderate CPU. Runs Portainer, Grafana, ingress, backups, evidence collection. Persistent storage required.                |
+| **brain**  | Management node      | 4 vCPU, 8 GB RAM, 80 GB SSD      | $20–$40                 | Moderate CPU. Runs Portainer, Grafana, backups, evidence collection. Persistent storage required.                         |
 | **muscle** | Compute worker       | 8 vCPU, 16 GB RAM, 160 GB SSD    | $40–$80                 | Higher CPU/RAM for application workloads. Runs Chatwoot, n8n, Twenty CRM, Metabase, etc. Persistent storage for app data. |
 | **local**  | Operator workstation | Variable (1–8 vCPU, 4–16 GB RAM) | $0 (bring-your-own)     | Workstation-grade hardening. No observability, no backups. Tailscale manual auth. Operator-provided hardware.             |
 

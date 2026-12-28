@@ -32,13 +32,13 @@ Terms defining how nodes are classified, hardened, and operated within the infra
 
 ### Host Classes & Profiles
 
-| Class / Term              | Definition / Attributes                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **brain**                 | Hetzner management node - central services, ingress, and observability host. (Allowed: All L1-L6 roles           |
-| **muscle**                | OCI compute nodes - workload execution and optional edge services. (Allowed: L1-L4, L5 app-specific              |
-| **local**                 | Local workstation nodes. (Allowed: L1-L2, L6 engine only                                                         |
-| **hardening profile**     | Security configuration applied per node type (e.g., `server` for brain/muscle vs. `workstation` for local).      |
-| **workstation hardening** | A tailored hardening profile for local devices (desktops, laptops) with relaxed UFW policy and skipped CrowdSec. |
+| Class / Term              | Definition / Attributes                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **brain**                 | Hetzner management node - central services and observability host, reached only through Tailscale (no edge proxy). (Allowed: All L1-L6 roles |
+| **muscle**                | OCI compute nodes - workload execution and optional edge services. (Allowed: L1-L4, L5 app-specific                                          |
+| **local**                 | Local workstation nodes. (Allowed: L1-L2, L6 engine only                                                                                     |
+| **hardening profile**     | Security configuration applied per node type (e.g., `server` for brain/muscle vs. `workstation` for local).                                  |
+| **workstation hardening** | A tailored hardening profile for local devices (desktops, laptops) with relaxed UFW policy and skipped CrowdSec.                             |
 
 ---
 

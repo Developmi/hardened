@@ -8,11 +8,17 @@ status: active
 
 # Changelog
 
-## [9.5.2] - 2026-12-28
+## [9.6.0] - 2026-12-28
 
 ### Changed
 
+- Public web exposure is closed by default and set per role. A brain opens no public port. A muscle accepts only `443/tcp`, only from the Cloudflare ranges (`inventory/group_vars/all/cloudflare.yml`, single source also used for Caddy's trusted proxies); port 80 and HTTP/3 (`443/udp`) are closed. The rule also filters container-published ports (forward chain, `ct status dnat`), not only the input chain. New variables `firewall_public_web_ports` and `firewall_public_web_sources`; the dead `firewall_allow_*`, `firewall_ssh_*` and `firewall_docker_*` group variables are gone. `make check-cloudflare-ranges` compares the ranges with Cloudflare's official lists.
+- A brain is reached only through Tailscale and never runs Caddy: the edge playbook and role refuse a brain, `make deploy-edge` defaults to the muscle group, and the template no longer lists brain in `ingress`. Grafana is published on loopback only and exposed on the tailnet through Tailscale Serve (HTTPS), with the observability network created by the L3 stack itself.
 - The private-configuration examples now live only in `config-template/`: `hosts.ini.example`, `ingress.yml.example`, `secrets.sops.yml.example` and `secrets.yml.example` moved there from `inventory/`, and `make config-init` seeds everything with one copy. The public `inventory/` holds no example files. `make sops-init`, `scripts/setup.sh`, CI and the docs follow the new paths.
+
+### Fixed
+
+- `make deploy-hardening CHECK=1` no longer aborts on a brain: the Tailscale ACL token exchange and policy validation are read-only and run in check mode, only the apply is skipped.
 
 ### Removed
 
@@ -20,6 +26,8 @@ status: active
 
 ### Added
 
+- `make remove-edge TARGET=<brain host>`: removes an old Caddy edge (containers, images, compose files, origin certificates) from a brain through hardened; supports `CHECK=1`.
+- `make check-public-addresses`: fails when a tracked file carries a bare address outside the documentation and placeholder ranges. Example addresses in `docs/operations/HOST_CLASSES.md` now use documentation ranges.
 - `make check-config-init`: seeds an empty directory, checks the result is complete and that no example file or referenced example path is out of place.
 
 ## [9.5.1] - 2026-12-28

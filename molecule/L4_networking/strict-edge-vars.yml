@@ -2,7 +2,7 @@
 # Fixture for the strict edge profile: Cloudflare client IP, per-site limits and
 # WAF directives, 90-day access logs and an app-owned external network. Applied
 # on top of vars.yml by converge.yml; the default fixture keeps pinning the
-# unchanged brain output (golden/Caddyfile.brain).
+# unchanged muscle output (golden/Caddyfile.muscle).
 client_ip_headers:
   - CF-Connecting-IP
 access_log:
@@ -25,7 +25,7 @@ services:
     upstream: app-web:8000
     client: strictclient
     security_profile: waf
-    target_group: brain
+    target_group: muscle
     tls_client_auth: cloudflare
     waf_mode: detection_only
     waf_extra_directives:
@@ -62,7 +62,7 @@ services:
     upstream: app-web:8000
     client: strictclient
     security_profile: waf
-    target_group: brain
+    target_group: muscle
     waf_mode: detection_only
     waf_extra_directives:
       - SecRequestBodyLimit 29360128
@@ -88,7 +88,7 @@ services:
     upstream: app-web:8000
     client: strictclient
     security_profile: waf
-    target_group: brain
+    target_group: muscle
     waf_mode: detection_only
     waf_extra_directives:
       - SecRequestBodyLimit 29360128
@@ -104,7 +104,7 @@ services:
     upstream: api-web:8081
     client: strictclient
     security_profile: waf
-    target_group: brain
+    target_group: muscle
     waf_mode: detection_only
     rate_limit:
       zone: allow

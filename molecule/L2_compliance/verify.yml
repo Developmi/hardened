@@ -243,6 +243,137 @@
 # Runs after the checks above because it rewrites the ruleset. l2_tailscale_enabled
 # is true here because the exception only exists in the Tailscale branch.
 # ==============================================================================
+
+    # ── 6. Public web exposure per role (closed by default) ──────────────────
+    # A network namespace plays the Internet and another one plays a container
+    # behind a published port: a DNAT rule sends 80/443 from the "wan" side to the
+    # container, exactly the path Docker-published ports take (forward hook, not
+    # input). The rendered ruleset must let 443/tcp through for the allowed range only.
+    - name: "GIVEN: Tools for the published-port proof"
+      ansible.builtin.apt:
+        name: [netcat-openbsd, iproute2]
+        state: present
+      changed_when: false
+
+    - name: "THEN: Muscle role - 443/tcp only from the allowed range, nothing else"
+      ansible.builtin.shell: |
+        set -u
+        fail=0
+        pass() { echo "PASS $*"; }; bad() { echo "FAIL $*"; fail=1; }
+        ext() { ip netns exec ext "$@"; }
+        reach() { ext nc -z -w 2 -s "$1" "$2" "$3" 2>/dev/null; }
+        cleanup() {
+          ip netns pids ext 2>/dev/null | xargs -r kill; ip netns pids app 2>/dev/null | xargs -r kill
+          ip netns del ext 2>/dev/null; ip netns del app 2>/dev/null
+          ip link del wan0 2>/dev/null; ip link del app0 2>/dev/null
+          nft delete table ip pp_nat 2>/dev/null; true
+        }
+        cleanup
+        sysctl -qw net.ipv4.ip_forward=1
+        ip netns add ext; ip netns add app
+        ip link add wan0 type veth peer name wan1 && ip link set wan1 netns ext
+        ip addr add 198.51.100.1/24 dev wan0 && ip link set wan0 up
+        ext ip addr add 198.51.100.7/24 dev wan1; ext ip addr add 203.0.113.7/24 dev wan1
+        ext ip link set wan1 up; ext ip link set lo up
+        ip link add app0 type veth peer name app1 && ip link set app1 netns app
+        ip addr add 10.99.0.1/24 dev app0 && ip link set app0 up
+        ip netns exec app ip addr add 10.99.0.2/24 dev app1
+        ip netns exec app ip link set app1 up; ip netns exec app ip link set lo up
+        ip netns exec app ip route add default via 10.99.0.1
+        nft add table ip pp_nat
+        nft add chain ip pp_nat pre '{ type nat hook prerouting priority -100; }'
+        nft add rule ip pp_nat pre iifname wan0 tcp dport '{ 80, 443 }' dnat to 10.99.0.2
+        for p in 80 443; do ip netns exec app nc -lk $p >/dev/null 2>&1 & done
+        sleep 1
+        # Established flows follow the input/forward policy, so the allowed range gets a real connect.
+        reach 198.51.100.7 198.51.100.1 443 && pass "443/tcp reaches the container from the allowed range" || bad "443/tcp blocked from the allowed range"
+        reach 203.0.113.7  198.51.100.1 443 && bad "443/tcp leaked to a range that is not allowed" || pass "443/tcp closed to other sources"
+        reach 198.51.100.7 198.51.100.1 80  && bad "80/tcp reaches the container" || pass "80/tcp closed even for the allowed range"
+        cleanup
+        exit $fail
+      args:
+        executable: /bin/bash
+      register: _web_muscle
+      changed_when: false
+      failed_when: _web_muscle.rc != 0
+
+    - name: "ASSERT: The muscle proof really ran (the allowed range got through, so the DNAT path works)"
+      ansible.builtin.assert:
+        that:
+          - _web_muscle.stdout_lines | select('match', '^PASS') | list | length == 3
+          - _web_muscle.stdout_lines | select('match', '^PASS 443/tcp reaches') | list | length == 1
+
+    - name: "THEN: Rendered ruleset names no 80 or 443/udp accept for the public"
+      ansible.builtin.assert:
+        that:
+          - "'udp dport 443 accept' not in _nft_text"
+          - "'tcp dport { 80, 443 } accept' not in _nft_text"
+        fail_msg: "Port 80 or 443/udp is still open to the world."
+        success_msg: "No public 80 or 443/udp rule."
+
+    - name: "GIVEN: The scenario variables the rules template needs"
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/vars.yml"
+
+    - name: "WHEN: A brain renders the same rules with no public web ports"
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+      vars:
+        l2_tailscale_enabled: false
+        firewall_public_web_ports: []
+        firewall_public_web_sources: []
+
+    - name: "THEN: Brain role - 443/tcp is closed to everyone, including the allowed range"
+      ansible.builtin.shell: |
+        set -u
+        ext() { ip netns exec ext "$@"; }
+        cleanup() {
+          ip netns pids ext 2>/dev/null | xargs -r kill; ip netns pids app 2>/dev/null | xargs -r kill
+          ip netns del ext 2>/dev/null; ip netns del app 2>/dev/null
+          ip link del wan0 2>/dev/null; ip link del app0 2>/dev/null
+          nft delete table ip pp_nat 2>/dev/null; true
+        }
+        cleanup
+        sysctl -qw net.ipv4.ip_forward=1
+        ip netns add ext; ip netns add app
+        ip link add wan0 type veth peer name wan1 && ip link set wan1 netns ext
+        ip addr add 198.51.100.1/24 dev wan0 && ip link set wan0 up
+        ext ip addr add 198.51.100.7/24 dev wan1; ext ip link set wan1 up; ext ip link set lo up
+        ip link add app0 type veth peer name app1 && ip link set app1 netns app
+        ip addr add 10.99.0.1/24 dev app0 && ip link set app0 up
+        ip netns exec app ip addr add 10.99.0.2/24 dev app1
+        ip netns exec app ip link set app1 up; ip netns exec app ip link set lo up
+        ip netns exec app ip route add default via 10.99.0.1
+        nft add table ip pp_nat
+        nft add chain ip pp_nat pre '{ type nat hook prerouting priority -100; }'
+        nft add rule ip pp_nat pre iifname wan0 tcp dport '{ 80, 443 }' dnat to 10.99.0.2
+        for p in 80 443; do ip netns exec app nc -lk $p >/dev/null 2>&1 & done
+        sleep 1
+        rc=0
+        for p in 80 443; do
+          ext nc -z -w 2 -s 198.51.100.7 198.51.100.1 $p 2>/dev/null && { echo "FAIL $p/tcp open on a brain"; rc=1; }
+        done
+        [ $rc -eq 0 ] && echo "PASS 80 and 443/tcp closed on a brain"
+        cleanup
+        exit $rc
+      args:
+        executable: /bin/bash
+      register: _web_brain
+      changed_when: false
+      failed_when: _web_brain.rc != 0
+
+    - name: "ASSERT: The brain proof really ran"
+      ansible.builtin.assert:
+        that:
+          - _web_brain.stdout_lines | select('match', '^PASS') | list | length == 1
+
+
+  # The brain re-render above includes the role's rules task from outside the role, which
+  # notifies this handler; the ruleset is already applied by the task itself.
+  handlers:
+    - name: Restart nftables
+      ansible.builtin.debug:
+        msg: "ruleset applied by the task; nothing to restart"
+
 - name: Verify lockdown removes the first-deploy SSH exception
   hosts: all
   become: true

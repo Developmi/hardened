@@ -1,0 +1,73 @@
+---
+# ==============================================================================
+# Developmi Hardened | L4 - Remove an old Caddy edge from a brain
+# ==============================================================================
+# A brain is reached only through Tailscale and never runs Caddy. Hosts that were
+# set up before that rule keep an old edge stack; this playbook removes it
+# (containers, images, compose files, origin certificates) so nothing is cleaned
+# by hand. It is idempotent, supports --check, and refuses any host outside the
+# brain group. Only a host that still has the edge compose file is touched, so a run on a
+# clean brain changes nothing. The shared Docker network is kept: the observability
+# stack uses it.
+#   make remove-edge TARGET=<brain host> [CHECK=1]
+# ==============================================================================
+
+- name: "L4 | Remove the edge stack from a brain"
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    edge_remove_compose_dir: "{{ app_base_dir | default('/srv/app') }}/ingress"
+    edge_remove_cert_dir: /srv/caddy
+    edge_remove_images:
+      - ghcr.io/developmi/caddy-waf
+      - ghcr.io/developmi/caddy-waf-ui
+  tasks:
+    - name: "Remove | Refuse any host that is not a brain"
+      ansible.builtin.assert:
+        that: "'brain' in group_names"
+        fail_msg: "remove-edge only cleans a brain; {{ inventory_hostname }} is not in the brain group."
+
+    - name: "Remove | Look for the edge compose file"
+      ansible.builtin.stat:
+        path: "{{ edge_remove_compose_dir }}/docker-compose.yml"
+      register: _edge_compose
+
+    - name: "Remove | Stop and delete the edge containers"
+      ansible.builtin.command:
+        argv: [docker, compose, -f, "{{ edge_remove_compose_dir }}/docker-compose.yml", down, --remove-orphans]
+      when: _edge_compose.stat.exists
+      changed_when: true
+
+    - name: "Remove | Delete any leftover edge container by name"
+      ansible.builtin.command:
+        argv: [docker, rm, -f, caddy-waf, caddy-waf-ui]
+      register: _edge_rm
+      changed_when: "'No such container' not in _edge_rm.stderr and _edge_rm.stdout | length > 0"
+      failed_when: false
+      check_mode: false
+      when: _edge_compose.stat.exists
+
+    - name: "Remove | Delete the edge compose directory and origin certificates"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ edge_remove_compose_dir }}"
+        - "{{ edge_remove_cert_dir }}"
+
+    - name: "Remove | List edge images still on the host"
+      ansible.builtin.command:
+        argv: [docker, image, ls, --format, "{{ '{{.Repository}}:{{.Tag}}' }}"]
+      register: _edge_images
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when: _edge_compose.stat.exists
+
+    - name: "Remove | Delete the edge images"
+      ansible.builtin.command:
+        argv: [docker, image, rm, "{{ item }}"]
+      loop: "{{ _edge_images.stdout_lines | default([]) | select('match', '^(' ~ edge_remove_images | join('|') ~ '):[^<]') | list }}"
+      changed_when: true
+      when: _edge_compose.stat.exists

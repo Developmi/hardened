@@ -1,4 +1,32 @@
 ---
+# The Tailscale address is a fact only the L2 play sets. A monitoring deploy run on its own would
+# fall back to loopback and the scrape targets (the Tailscale address) would stay down.
+- name: Read the Tailscale address for the exporter bind
+  ansible.builtin.command: tailscale ip -4
+  register: observability_tailscale_ip_cli
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: tailscale_ip is not defined
+  tags: &exporter_tags
+    - l3-observability
+    - observability
+    - monitoring
+    - exporters
+    - node_exporter
+    - cadvisor
+    - observability_networks
+    - observability_assets
+
+- name: Bind the exporters to the Tailscale address
+  ansible.builtin.set_fact:
+    observability_exporter_bind_ip: "{{ observability_tailscale_ip_cli.stdout_lines | first }}"
+  when:
+    - tailscale_ip is not defined
+    - observability_tailscale_ip_cli.rc | default(1) == 0
+    - observability_tailscale_ip_cli.stdout_lines | default([]) | length > 0
+  tags: *exporter_tags
+
 - name: Gather Docker host info for exporters deployment
   community.docker.docker_host_info: {}
   register: observability_docker_info_exporters
@@ -82,6 +110,13 @@
     mode: "0644"
   tags: [l3-observability, observability, monitoring, exporters, node_exporter, cadvisor, observability_assets]
 
+- name: Check whether the exporters compose directory exists
+  ansible.builtin.stat:
+    path: "{{ app_base_dir }}/observability/exporters"
+  register: observability_exporters_dir
+  check_mode: false
+  tags: [l3-observability, observability, monitoring, exporters, node_exporter, cadvisor, observability_assets]
+
 - name: Deploy exporters stack
   community.docker.docker_compose_v2:
     project_src: "{{ app_base_dir }}/observability/exporters"
@@ -94,11 +129,13 @@
     wait: true
     wait_timeout: "{{ observability_compose_wait_timeout }}"
   register: observability_exporters_compose_result
-  when: >-
-    'all' in ansible_run_tags or
-    'observability' in ansible_run_tags or
-    'monitoring' in ansible_run_tags or
-    'exporters' in ansible_run_tags
+  when:
+    - >-
+      'all' in ansible_run_tags or
+      'observability' in ansible_run_tags or
+      'monitoring' in ansible_run_tags or
+      'exporters' in ansible_run_tags
+    - not ansible_check_mode or observability_exporters_dir.stat.exists
   tags: [l3-observability, observability, monitoring, exporters]
 
 - name: Deploy node-exporter service only
@@ -114,12 +151,14 @@
     wait: true
     wait_timeout: "{{ observability_compose_wait_timeout }}"
   register: observability_node_exporter_compose_result
-  when: >-
-    'node_exporter' in ansible_run_tags and
-    'all' not in ansible_run_tags and
-    'observability' not in ansible_run_tags and
-    'monitoring' not in ansible_run_tags and
-    'exporters' not in ansible_run_tags
+  when:
+    - >-
+      'node_exporter' in ansible_run_tags and
+      'all' not in ansible_run_tags and
+      'observability' not in ansible_run_tags and
+      'monitoring' not in ansible_run_tags and
+      'exporters' not in ansible_run_tags
+    - not ansible_check_mode or observability_exporters_dir.stat.exists
   tags: [l3-observability, node_exporter]
 
 - name: Deploy cadvisor service only
@@ -135,12 +174,14 @@
     wait: true
     wait_timeout: "{{ observability_compose_wait_timeout }}"
   register: observability_cadvisor_compose_result
-  when: >-
-    'cadvisor' in ansible_run_tags and
-    'all' not in ansible_run_tags and
-    'observability' not in ansible_run_tags and
-    'monitoring' not in ansible_run_tags and
-    'exporters' not in ansible_run_tags
+  when:
+    - >-
+      'cadvisor' in ansible_run_tags and
+      'all' not in ansible_run_tags and
+      'observability' not in ansible_run_tags and
+      'monitoring' not in ansible_run_tags and
+      'exporters' not in ansible_run_tags
+    - not ansible_check_mode or observability_exporters_dir.stat.exists
   tags: [l3-observability, cadvisor]
 
 - name: Display exporters deployment summary

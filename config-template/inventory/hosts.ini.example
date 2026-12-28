@@ -35,8 +35,8 @@ muscle-1 ansible_host=YOUR_MUSCLE_PUBLIC_IP public_ip=YOUR_MUSCLE_PUBLIC_IP node
 [observability:children]
 brain
 
+# A brain is reached only through Tailscale and never runs Caddy: only muscles are edge hosts.
 [ingress:children]
-brain
 muscle
 
 [application_nodes:children]

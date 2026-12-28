@@ -8,6 +8,14 @@
 # Tag convention: l4-networking (layer tag) - functional tags on task files.
 # ==============================================================================
 
+- name: Preflight | Refuse the edge on a brain
+  ansible.builtin.assert:
+    that: "'brain' not in group_names"
+    fail_msg: >-
+      Caddy is never installed on a brain: a brain is reached only through
+      Tailscale and publishes no web port. Use a muscle host.
+  tags: [l4-networking]
+
 - name: Preflight | Assert reverse_proxy_backend is set
   ansible.builtin.assert:
     that:
@@ -56,10 +64,10 @@
   ansible.builtin.assert:
     that:
       - caddy_type is defined
-      - caddy_type in ['brain', 'muscle']
+      - caddy_type == 'muscle'
     fail_msg: >-
-      caddy_type must be 'brain' or 'muscle', got '{{ caddy_type | default('undefined') }}'.
-      Ensure the node is in [brain] or [muscle] in inventory/hosts.ini
+      caddy_type must be 'muscle' (a brain never runs Caddy), got '{{ caddy_type | default('undefined') }}'.
+      Ensure the node is in [muscle] in inventory/hosts.ini
       and that inventory/group_vars/{{ caddy_type | default('unknown') }}/caddy.yml exists.
     success_msg: "caddy_type is valid: {{ caddy_type }}."
   tags: [l4-networking]
