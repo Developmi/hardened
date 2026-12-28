@@ -54,7 +54,7 @@ If `make lint` fails because the toolchain is incomplete, restore the environmen
 
 ### 1.3 Secrets and Vault
 
-Runtime secrets are encrypted with **SOPS + age** and loaded transparently by the `community.sops` vars plugin (`secrets.sops.yml` + `managers/portainer.sops.yml`). The Ansible Vault keeps only the Tailscale auth/ACL keys ("trio") until expiry.
+Runtime secrets are encrypted with **SOPS + age** and loaded transparently by the `community.sops` vars plugin (`secrets.sops.yml`). The Ansible Vault keeps only the Tailscale auth/ACL keys ("trio") until expiry.
 
 ```bash
 # SOPS workflow (primary)
@@ -79,17 +79,14 @@ uv run ansible-vault edit inventory/group_vars/all/secrets.yml
 uv run ansible-vault view inventory/group_vars/all/secrets.yml
 ```
 
-`TARGET` is mandatory: `all` is refused, and `brain-1`, `muscle-1` any host in the `production` group and any host with `nuke_protected=true` in the inventory are never valid targets; one protected host in the list stops the whole run (`playbooks/ops/nuke_guard.yml`, covered by the `nuke_guard` Molecule scenario).
+`TARGET` is mandatory: `all` is refused, and any host in the `production` group and any host with `nuke_protected=true` in the inventory are never valid targets; one protected host in the list stops the whole run (`playbooks/ops/nuke_guard.yml`, covered by the `nuke_guard` Molecule scenario).
 
 Optional variable overrides:
 
 ```bash
-make sops-edit SOPS_FILE=inventory/group_vars/all/managers/portainer.sops.yml
 # vault-* make targets are RETIRED (SOPS migration); the vault file path is fixed:
 uv run ansible-vault edit inventory/group_vars/all/secrets.yml
 ```
-
-**Retired secrets (dead keys removed, decouple-manager-sops D3):** `portainer_url`, `portainer_username`, `portainer_password`, `portainer_server_url` and the vault copy of `observability_network_name` had zero consumers and were dropped - they exist in neither `secrets.sops.yml` nor the vault. `portainer_*` keys are confined to `inventory/group_vars/all/managers/`.
 
 ### 1.4 Core Deployments
 
@@ -100,8 +97,6 @@ make deploy-hardening
 # Docker Engine (playbooks/l6/engine.yml)
 make deploy-engine
 
-# Portainer (playbooks/l6/portainer.yml)
-make deploy-portainer
 
 # Exporters + monitoring stack (playbooks/l3/exporters.yml + playbooks/l3/stack.yml)
 make deploy-monitoring
@@ -181,7 +176,7 @@ make precommit-run
 
 ### 1.8 Application Deployment
 
-Apps deploy as Docker Compose stacks from structured profiles under `apps/` via the L6 runtime (Compose-only path, ADR-07). With the optional manager enabled (`enable_portainer: true`), the same stacks can be managed through Portainer's UI (Edge agent).
+Apps deploy as Docker Compose stacks from structured profiles under `apps/` via the L6 runtime (Compose-only path, ADR-07).
 
 **Shared network condition (D9):** any Compose app that must be reachable through Caddy MUST join BOTH networks:
 
@@ -215,7 +210,6 @@ make sops-init        # fresh checkout only: create secrets.sops.yml from the ex
 make sops-edit        # fill in real values (re-encrypts on save; or: make sops-encrypt)
 make deploy-hardening
 make deploy-engine
-make deploy-portainer
 make deploy-backups
 make deploy-monitoring
 make verify-tailscale
@@ -228,7 +222,7 @@ make verify-observability
 - `make lint` is strict and fails on YAML or playbook issues.
 - If lint tooling is missing or broken, restore the project environment with `uv sync` and run the command again.
 - All Ansible commands in this document are executed through `uv run` by the Makefile.
-- Runtime secrets are managed through SOPS + age - configure `inventory/group_vars/all/secrets.sops.yml` (template: `secrets.yml.example`) and `inventory/group_vars/all/managers/portainer.sops.yml` before deploying; the Ansible Vault keeps only the Tailscale trio until expiry.
+- Runtime secrets are managed through SOPS + age - configure `inventory/group_vars/all/secrets.sops.yml` (template: `secrets.yml.example`) before deploying; the Ansible Vault keeps only the Tailscale trio until expiry.
 
 ---
 
@@ -352,7 +346,6 @@ without mutating infrastructure.
 
 - [x] `make deploy-hardening ANSIBLE_OPTS='--ask-vault-pass'`
 - [x] `make deploy-engine ANSIBLE_OPTS='--ask-vault-pass'`
-- [x] `make deploy-portainer ANSIBLE_OPTS='--ask-vault-pass'`
 - [x] `make deploy-monitoring ANSIBLE_OPTS='--ask-vault-pass'`
 - [x] `make run PLAYBOOK=<file>.yml ANSIBLE_OPTS='--ask-vault-pass'`
 
@@ -363,7 +356,6 @@ Validated playbooks:
 | `playbooks/site.yml`         | Base hardening and core infrastructure        |
 | `playbooks/l4/edge.yml`      | Edge proxy + WAF deployment                   |
 | `playbooks/l6/engine.yml`    | Docker Engine + compose plugin                |
-| `playbooks/l6/portainer.yml` | Portainer BE (optional Manager)               |
 | `playbooks/l3/exporters.yml` | Node exporter + cadvisor (all hosts)          |
 | `playbooks/l3/stack.yml`     | VictoriaMetrics + Grafana + Loki (brain only) |
 
@@ -389,7 +381,6 @@ Validated playbooks:
 ##### Stack Deployment Tags
 
 - [x] `make run PLAYBOOK=playbooks/l4/edge.yml TAGS='l4-networking,caddy' ANSIBLE_OPTS='--ask-vault-pass'`
-- [x] `make run PLAYBOOK=playbooks/l6/portainer.yml TAGS='l6-runtime,portainer' ANSIBLE_OPTS='--ask-vault-pass'`
 
 ##### Monitoring & Observability Tags
 
@@ -497,15 +488,15 @@ Full system boot order from control node to runtime services. Follow layers sequ
 
 ### 4.1 Boot Order Table
 
-| Layer | Name                  | Playbook                                                                                                       | Dependency | Hosts                |
-| ----- | --------------------- | -------------------------------------------------------------------------------------------------------------- | ---------- | -------------------- |
-| L0    | Control Node Setup    | N/A (manual)                                                                                                   | None       | Control node         |
-| L1    | OS Baseline           | `playbooks/site.yml` (roles: L1_os_baseline)                                                                   | L0         | all                  |
-| L2    | Networking Foundation | `playbooks/site.yml` (role: L2_compliance) + `playbooks/l3/exporters.yml` (node_exporter)                      | L1         | all                  |
-| L3    | Compliance Hardening  | `playbooks/site.yml` (roles: L2_compliance)                                                                    | L2         | all                  |
-| L4    | Networking & Edge     | `playbooks/l4/edge.yml` (role: L4_networking)                                                                  | L3         | muscle               |
-| L5    | App Profiles          | `playbooks/l6/backup-appdata.yml` + `playbooks/l6/backup-timers.yml` (var: `backup_role_source: app`)          | L4         | brain                |
-| L6    | Runtime               | `playbooks/l6/engine.yml` + `playbooks/l6/portainer.yml` + `playbooks/l6/backup-stack.yml` (roles: L6_runtime) | L4         | all + brain + muscle |
+| Layer | Name                  | Playbook                                                                                              | Dependency | Hosts                |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------- | ---------- | -------------------- |
+| L0    | Control Node Setup    | N/A (manual)                                                                                          | None       | Control node         |
+| L1    | OS Baseline           | `playbooks/site.yml` (roles: L1_os_baseline)                                                          | L0         | all                  |
+| L2    | Networking Foundation | `playbooks/site.yml` (role: L2_compliance) + `playbooks/l3/exporters.yml` (node_exporter)             | L1         | all                  |
+| L3    | Compliance Hardening  | `playbooks/site.yml` (roles: L2_compliance)                                                           | L2         | all                  |
+| L4    | Networking & Edge     | `playbooks/l4/edge.yml` (role: L4_networking)                                                         | L3         | muscle               |
+| L5    | App Profiles          | `playbooks/l6/backup-appdata.yml` + `playbooks/l6/backup-timers.yml` (var: `backup_role_source: app`) | L4         | brain                |
+| L6    | Runtime               | `playbooks/l6/engine.yml` + `playbooks/l6/backup-stack.yml` (roles: L6_runtime)                       | L4         | all + brain + muscle |
 
 ### 4.2 L0 - Control Node Setup (Reference Only)
 
@@ -795,7 +786,7 @@ uv run ansible brain -i inventory/hosts.ini -m shell -a "restic -r r2:<bucket> s
 
 ### 4.8 L6 - Runtime
 
-Deploys Docker Engine, Portainer management UI, and runtime backup (stack_backup via Restic).
+Deploys Docker Engine management UI, and runtime backup (stack_backup via Restic).
 
 **Prerequisites:** L4 complete.
 
@@ -805,8 +796,6 @@ Deploys Docker Engine, Portainer management UI, and runtime backup (stack_backup
 # Deploy Docker Engine (playbooks/l6/engine.yml)
 make deploy-engine
 
-# Deploy Portainer (playbooks/l6/portainer.yml)
-make deploy-portainer
 ```
 
 **Verification:**
@@ -815,16 +804,12 @@ make deploy-portainer
 # Verify Docker Engine
 uv run ansible all -i inventory/hosts.ini -m shell -a "docker version --format '{{.Server.Version}}'"
 
-# Verify Portainer (if enabled)
-uv run ansible muscle -i inventory/hosts.ini -m shell -a "docker ps --filter name=portainer --format '{{.Status}}'"
 
 # Verify runtime backup
 uv run ansible brain -i inventory/hosts.ini -m shell -a "restic -r r2:<bucket> snapshots --path /stack-restic --latest 1"
 ```
 
 ### 4.8a Deploy Path: Compose-only (first-class)
-
-A minimal deploy requires zero management-UI overhead (ADR-07). `enable_portainer: false` is the default in `inventory/group_vars/all/main.yml`, so the manager code path never executes and no `portainer_*` variable is defined or required (spec F2).
 
 **Start command:**
 
@@ -845,8 +830,6 @@ uv run ansible brain -i inventory/hosts.ini -m shell -a "docker compose ls"
 
 **Troubleshooting:**
 
-- The Compose-only path never touches `playbooks/l6/portainer.yml`; `deploy-portainer` (with `-e enable_portainer=true`) is the explicit opt-in.
-- If a run fails on an undefined `portainer_*` variable, a manager variable leaked into a host/group vars file: `portainer_*` is confined to `inventory/group_vars/all/managers/` (N4) and `enable_portainer` must stay `false`.
 - Secrets decrypt transparently via SOPS+age - no `--ask-vault-pass` needed (Tailscale trio consumers excepted, see §1.4).
 
 ### 4.9 Boot Sequence Architecture Rationale
@@ -854,7 +837,7 @@ uv run ansible brain -i inventory/hosts.ini -m shell -a "docker compose ls"
 - **L2 (Networking Foundation) before L3 (Compliance):** The Tailscale mesh must be established before CrowdSec can register with the central API, before audit logs ship over the mesh, and before user_hardening can verify SSH key distribution across nodes. Packages must be installed before compliance scans can validate versions.
 - **L3 (Compliance) before L4 (Ingress):** The firewall, fail2ban, and CrowdSec bouncers must be active before Caddy and the WAF are exposed, ensuring a defense-in-depth perimeter.
 - **L4 (Ingress) before L5 (Apps):** Caddy must provide TLS termination before application traffic can flow.
-- **L4 (Ingress) before L6 (Runtime):** Docker Engine (deployed as part of L6) must be available for L4 containers. In practice, `make deploy-engine` followed by `make deploy-portainer` handles L6, while `make deploy-platform` deploys all of L2+L3+L6 together.
+- **L4 (Ingress) before L6 (Runtime):** Docker Engine (deployed as part of L6) must be available for L4 containers. In practice, `make deploy-engine` handles L6, while `make deploy-platform` deploys all of L2+L3+L6 together.
 
 ---
 
@@ -985,9 +968,8 @@ make verify-tailscale
 # 6. L3 - Compliance Hardening
 make run PLAYBOOK=playbooks/site.yml TAGS='l3-compliance'
 
-# 7. L4 + L6 - Runtime + Edge (Docker Engine, Portainer, Caddy+WAF)
+# 7. L4 + L6 - Runtime + Edge (Docker Engine, Caddy+WAF)
 make deploy-engine
-make deploy-portainer
 
 # 8. L5 - App Profiles (backup)
 make deploy-backups
@@ -997,7 +979,7 @@ make deploy-backup-engine
 # make deploy-platform
 # make deploy-platform
 
-> **Note:** `make deploy-engine` deploys `playbooks/l6/engine.yml`, `make deploy-portainer` deploys `playbooks/l6/portainer.yml`. To deploy all of L2+L3+L6 at once, use `make deploy-platform`. The full observability stack (VictoriaMetrics, Grafana, Loki) is optional and can be deployed at any point after L2 via `make deploy-monitoring`.
+> **Note:** `make deploy-engine` deploys `playbooks/l6/engine.yml`. To deploy all of L2+L3+L6 at once, use `make deploy-platform`. The full observability stack (VictoriaMetrics, Grafana, Loki) is optional and can be deployed at any point after L2 via `make deploy-monitoring`.
 ```
 
 ### 5.2 Per-Playbook Deploy
@@ -1009,7 +991,6 @@ Run individual playbooks for targeted operations.
 | `site.yml`              | `make deploy-hardening`                   | OS hardening + compliance                      |
 | `l6/engine.yml`         | `make deploy-engine`                      | Docker Engine + compose plugin                 |
 | `l4/edge.yml`           | `make run PLAYBOOK=playbooks/l4/edge.yml` | Caddy + WAF deployment                         |
-| `l6/portainer.yml`      | `make deploy-portainer`                   | Portainer BE (optional Manager)                |
 | `l6/backup-stack.yml`   | `make deploy-backup-stack`                | Runtime backup (Restic → R2)                   |
 | `l3/exporters.yml`      | `make deploy-monitoring`                  | Node exporter + cadvisor (all hosts)           |
 | `l3/stack.yml`          | `make deploy-monitoring`                  | VictoriaMetrics + Grafana + Loki (brain only)  |
@@ -1122,7 +1103,6 @@ This executes `playbooks/l2/compliance.yml` with NIST 800-53 compliance tags, co
 | ------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | Docker Engine       | `uv run ansible all -i inventory/hosts.ini -m shell -a "systemctl restart docker" --become`             | Check containers restart cleanly         |
 | Caddy (WAF)         | `uv run ansible muscle -i inventory/hosts.ini -m shell -a "docker restart caddy-waf"`                   | Verify TLS endpoint after restart        |
-| Portainer           | `uv run ansible muscle -i inventory/hosts.ini -m shell -a "docker restart portainer"`                   | UI available within 10s                  |
 | CrowdSec            | `uv run ansible all -i inventory/hosts.ini -m shell -a "systemctl restart crowdsec" --become`           | Verify with `make verify-crowdsec`       |
 | Tailscale           | `uv run ansible all -i inventory/hosts.ini -m shell -a "systemctl restart tailscaled" --become`         | Verify mesh with `make verify-tailscale` |
 | Node Exporter       | `uv run ansible all -i inventory/hosts.ini -m shell -a "docker restart node-exporter"`                  | Confirm metrics flowing in Grafana       |
@@ -1192,12 +1172,10 @@ After updating secrets (SOPS + age):
 # 1. Edit the SOPS file (decrypts to $EDITOR, re-encrypts on save)
 make sops-edit
 #    Manager edge keys:
-make sops-edit SOPS_FILE=inventory/group_vars/all/managers/portainer.sops.yml
 
 # 2. Deploy to propagate new secrets
 make deploy-hardening
 make deploy-engine
-make deploy-portainer
 
 # 3. Re-deploy applications to propagate new secrets
 # Application config is operator-managed via apps/<name>/ profiles
@@ -1269,20 +1247,19 @@ uv run ansible all -i inventory/hosts.ini -m shell -a "docker pull alpine:latest
 
 ### 8.1 Common Failure Modes
 
-| Symptom                                                                         | Likely Cause                                                                                | Diagnostic Command                                                                                                                                                  | Resolution                                                                                                    |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `make deploy-hardening` fails with SSH error                                    | SSH key not loaded or host unreachable                                                      | `uv run ansible all -i inventory/hosts.ini -m ping`                                                                                                                 | Verify SSH agent, check Tailscale connectivity                                                                |
-| `make lint` fails                                                               | YAML syntax or ansible-lint violation                                                       | `make lint PLAYBOOK=playbooks/site.yml` (see error output)                                                                                                          | Fix YAML indentation or lint violations; run `uv sync` if toolchain missing                                   |
-| `apt` lock held during deploy                                                   | Stale dpkg/apt process                                                                      | `uv run ansible all -i inventory/hosts.ini -m shell -a "lsof /var/lib/dpkg/lock-frontend"`                                                                          | Retry with `APT_FORCE=true` or manually kill stale process                                                    |
-| Vault decryption fails                                                          | Wrong vault password or corrupted vault                                                     | `uv run ansible-vault view inventory/group_vars/all/secrets.yml`                                                                                                    | Verify `/tmp/.vault_pass` matches; restore from backup if corrupted                                           |
-| `changed` tasks on second deploy                                                | Idempotency issue in a role                                                                 | `make run CHECK=1 PLAYBOOK=playbooks/site.yml` (note changed tasks)                                                                                                 | Investigate the role's idempotency; check for non-deterministic tasks                                         |
-| CrowdSec bouncers not blocking                                                  | Bouncer config out of sync                                                                  | `make verify-crowdsec`                                                                                                                                              | Re-deploy CrowdSec role: `make run PLAYBOOK=playbooks/site.yml TAGS='crowdsec'`                               |
-| Tailscale node offline                                                          | tailscaled not running or auth expired                                                      | `make verify-tailscale`                                                                                                                                             | SSH via alternative path, `systemctl restart tailscaled`, or re-deploy Tailscale role                         |
-| Docker container exits immediately                                              | Image pull failure or config error                                                          | `docker logs <container>`                                                                                                                                           | Check `.env` values, verify image tag exists, check compose syntax                                            |
-| Observability stack not scraping                                                | Exporter down or VM config mismatch                                                         | `make verify-observability`                                                                                                                                         | Check Docker container status, verify scrape targets in VictoriaMetrics                                       |
-| Portainer inaccessible                                                          | Portainer disabled or container stopped                                                     | `uv run ansible muscle -i inventory/hosts.ini -m shell -a "docker ps --filter name=portainer"`                                                                      | Ensure `make deploy-portainer` was run (the target passes `-e enable_portainer=true`; do not edit group_vars) |
-| App deployment failure                                                          | Playbook error or missing SOPS secret                                                       | Check `make lint` output, verify SOPS secrets                                                                                                                       | Re-deploy via the operator's own toolchain using reference profiles at `apps/<name>/`                         |
-| Grafana crash-loops with `Datasource provisioning error: data source not found` | Stale auto-generated datasource UID in Grafana DB (pre-`uid: victoriametrics` provisioning) | `sudo python3 -c "import sqlite3; c=sqlite3.connect('/srv/app/observability/grafana-data/grafana.db'); print(c.execute('SELECT uid FROM data_source').fetchall())"` | One-time datasource UID migration (see note below)                                                            |
+| Symptom                                                                         | Likely Cause                                                                                | Diagnostic Command                                                                                                                                                  | Resolution                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `make deploy-hardening` fails with SSH error                                    | SSH key not loaded or host unreachable                                                      | `uv run ansible all -i inventory/hosts.ini -m ping`                                                                                                                 | Verify SSH agent, check Tailscale connectivity                                        |
+| `make lint` fails                                                               | YAML syntax or ansible-lint violation                                                       | `make lint PLAYBOOK=playbooks/site.yml` (see error output)                                                                                                          | Fix YAML indentation or lint violations; run `uv sync` if toolchain missing           |
+| `apt` lock held during deploy                                                   | Stale dpkg/apt process                                                                      | `uv run ansible all -i inventory/hosts.ini -m shell -a "lsof /var/lib/dpkg/lock-frontend"`                                                                          | Retry with `APT_FORCE=true` or manually kill stale process                            |
+| Vault decryption fails                                                          | Wrong vault password or corrupted vault                                                     | `uv run ansible-vault view inventory/group_vars/all/secrets.yml`                                                                                                    | Verify `/tmp/.vault_pass` matches; restore from backup if corrupted                   |
+| `changed` tasks on second deploy                                                | Idempotency issue in a role                                                                 | `make run CHECK=1 PLAYBOOK=playbooks/site.yml` (note changed tasks)                                                                                                 | Investigate the role's idempotency; check for non-deterministic tasks                 |
+| CrowdSec bouncers not blocking                                                  | Bouncer config out of sync                                                                  | `make verify-crowdsec`                                                                                                                                              | Re-deploy CrowdSec role: `make run PLAYBOOK=playbooks/site.yml TAGS='crowdsec'`       |
+| Tailscale node offline                                                          | tailscaled not running or auth expired                                                      | `make verify-tailscale`                                                                                                                                             | SSH via alternative path, `systemctl restart tailscaled`, or re-deploy Tailscale role |
+| Docker container exits immediately                                              | Image pull failure or config error                                                          | `docker logs <container>`                                                                                                                                           | Check `.env` values, verify image tag exists, check compose syntax                    |
+| Observability stack not scraping                                                | Exporter down or VM config mismatch                                                         | `make verify-observability`                                                                                                                                         | Check Docker container status, verify scrape targets in VictoriaMetrics               |
+| App deployment failure                                                          | Playbook error or missing SOPS secret                                                       | Check `make lint` output, verify SOPS secrets                                                                                                                       | Re-deploy via the operator's own toolchain using reference profiles at `apps/<name>/` |
+| Grafana crash-loops with `Datasource provisioning error: data source not found` | Stale auto-generated datasource UID in Grafana DB (pre-`uid: victoriametrics` provisioning) | `sudo python3 -c "import sqlite3; c=sqlite3.connect('/srv/app/observability/grafana-data/grafana.db'); print(c.execute('SELECT uid FROM data_source').fetchall())"` | One-time datasource UID migration (see note below)                                    |
 
 #### Grafana Datasource UID Migration (one-time)
 

@@ -72,7 +72,7 @@ Append `!` for breaking changes:
 
 ```
 feat!(tailscale): require OAuth credentials for ACL automation
-fix!(portainer): remove legacy edge key variable
+fix!(backup): remove legacy repository password variable
 ```
 
 Types: `feat` · `fix` · `docs` · `chore` · `refactor` · `perf` · `test`
@@ -169,7 +169,7 @@ See `.github/workflows/` for workflow definitions.
 ### Documentation
 
 - Update README.md when adding new features.
-- Document new variables in `config-template/inventory/group_vars/all/secrets.yml.example` (SOPS secrets) or `inventory/group_vars/all/managers/portainer.yml` (manager defaults).
+- Document new variables in `config-template/inventory/group_vars/all/secrets.yml.example` (SOPS secrets).
 - Include inline comments for complex logic.
 
 ## Security Considerations
@@ -182,13 +182,11 @@ See `.github/workflows/` for workflow definitions.
 
 ```bash
 # ❌ WRONG - This exposes the secret
-portainer_edge_keys_by_node:
-   brain-1: "abcd1234xyz"
+vault_github_token: "abcd1234xyz"
 
-# ✅ RIGHT - Encrypt with SOPS + age (edge keys live in
-#    inventory/group_vars/all/managers/portainer.sops.yml)
-make sops-encrypt SOPS_FILE=inventory/group_vars/all/managers/portainer.sops.yml
-# Then reference: {{ portainer_edge_keys_by_node[inventory_hostname] }} (decrypted at runtime only)
+# ✅ RIGHT - Encrypt with SOPS + age, then reference the variable
+make sops-encrypt SOPS_FILE=inventory/group_vars/all/secrets.sops.yml
+# Then reference: {{ vault_github_token }} (decrypted at runtime only)
 ```
 
 #### Secret Detection Automated Protection

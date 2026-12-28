@@ -24,7 +24,7 @@ The Developmi Hardened is an Ansible hardening framework mapped to NIST 800-53 f
 - **I want to contribute** → Start with [CONTRIBUTING.md](../CONTRIBUTING.md)
 - **I maintain this project** → Start with [PROJECT_WORKFLOW.md](project/PROJECT_WORKFLOW.md)
 - **I need to understand the architecture** → Start with [ARCHITECTURE.md](architecture/ARCHITECTURE.md)
-- **How are applications managed?** → Application state and deployment (L5) are completely agnostic. Developers can manage their apps via Portainer, raw Docker Compose via SSH, or future orchestrators (Swarm, K8s, K3s).
+- **How are applications managed?** → Application state and deployment (L5) are completely agnostic. Developers can manage their apps via raw Docker Compose via SSH, or future orchestrators (Swarm, K8s, K3s).
 
 For all available documentation, see the directory listing below.
 

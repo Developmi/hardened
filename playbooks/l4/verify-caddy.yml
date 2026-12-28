@@ -13,7 +13,7 @@
 #
 # Run via make:
 #   make verify-caddy                  # all ingress hosts
-#   make verify-caddy TARGET=muscle-1  # single host
+#   make verify-caddy TARGET=<host>  # single host
 # ==============================================================================
 
 - name: "L4 | Verify - Caddy + WAF UI health checks"

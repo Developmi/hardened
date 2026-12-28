@@ -32,14 +32,6 @@ caddy_ui_image_digest: "sha256:d22a6e73e5cbca0ee13e3e3f30f6dbe1862875bff06e656f2
 github_username: "{{ vault_github_username }}"  # AC-3: value from secrets.sops.yml only
 
 # -----------------------------------------------------------------------------
-# PORTAINER MANAGER DEFAULTS
-# -----------------------------------------------------------------------------
-# Moved to inventory/group_vars/all/managers/portainer.yml (N4 confinement):
-# the server/Edge agent images, the insecure-poll toggle and the target brain.
-# The dead `server_url` key was REMOVED (zero consumers - design D3). Edge
-# keys live in managers/portainer.sops.yml.
-
-# -----------------------------------------------------------------------------
 # GLOBAL CONFIGURATION - Cluster Identity
 # -----------------------------------------------------------------------------
 cluster_name: "cluster_primary"

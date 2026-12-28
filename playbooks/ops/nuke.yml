@@ -6,7 +6,7 @@
 #   Deterministic teardown of infrastructure managed by this repository.
 #
 # Design goals:
-#   - Role-aligned cleanup blocks (ingress, portainer, observability, crowdsec,
+#   - Role-aligned cleanup blocks (ingress, observability, crowdsec,
 #     tailscale, security, compliance, docker runtime)
 #   - Targeted execution via tags
 #   - Safe defaults and production guardrail
@@ -16,8 +16,6 @@
 #       ansible-playbook playbooks/ops/nuke.yml --ask-vault-pass
 #   - Only ingress/caddy:
 #       ansible-playbook playbooks/ops/nuke.yml --tags ingress,caddy --ask-vault-pass
-#   - Only portainer:
-#       ansible-playbook playbooks/ops/nuke.yml --tags portainer --ask-vault-pass
 #   - Only tailscale:
 #       ansible-playbook playbooks/ops/nuke.yml --tags tailscale --ask-vault-pass
 #   - Only Grafana container + data:
@@ -162,59 +160,6 @@
         state: absent
       failed_when: false
       tags: [ingress, caddy]
-
-    # --------------------------------------------------------------------------
-    # 2) PORTAINER STACK (roles/L6_runtime/portainer)
-    # Tags: portainer
-    # --------------------------------------------------------------------------
-    - name: Portainer | Stop server compose stack
-      community.docker.docker_compose_v2:
-        project_src: "{{ app_root }}"
-        files:
-          - portainer-server-compose.yml
-        state: absent
-        remove_orphans: true
-      when: "'brain' in group_names"
-      failed_when: false
-      tags: [portainer]
-
-    - name: Portainer | Stop edge agent compose stack
-      community.docker.docker_compose_v2:
-        project_src: "{{ app_root }}/portainer_agent"
-        state: absent
-        remove_orphans: true
-      failed_when: false
-      tags: [portainer]
-
-    - name: Portainer | Remove known containers
-      community.docker.docker_container:
-        name: "{{ item }}"
-        state: absent
-        force_kill: true
-      loop:
-        - portainer
-        - portainer_edge_agent
-      failed_when: false
-      tags: [portainer]
-
-    - name: Portainer | Remove named volume
-      community.docker.docker_volume:
-        name: portainer_data
-        state: absent
-      failed_when: false
-      tags: [portainer]
-
-    - name: Portainer | Remove portainer filesystem artifacts
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "{{ app_root }}/portainer-server-compose.yml"
-        - "{{ app_root }}/portainer_certs"
-        - "{{ app_root }}/portainer_agent"
-        - "{{ app_root }}/portainer_agent_data"
-        - "{{ app_root }}/portainer_agent_certs"
-      tags: [portainer]
 
     # --------------------------------------------------------------------------
     # 3) OBSERVABILITY / MONITORING (roles/L3_observability/general via monitoring.yml)

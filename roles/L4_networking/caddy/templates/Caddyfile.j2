@@ -22,7 +22,7 @@
 #
 # ROUTING: for-loop iterates ingress_services, skipping entries whose target_group
 # does not intersect with the current node's group_names OR match caddy_node_id.
-# target_group examples: "muscle" | "muscle-1" | ["muscle-1", "muscle-2"]
+# target_group examples: "muscle" | "<host>" | ["<host-a>", "<host-b>"]
 #
 # UI-MANAGED SITES (caddy-waf-ui contract, D2):
 #   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),

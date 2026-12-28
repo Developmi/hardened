@@ -5,12 +5,14 @@ owner: maintainers
 audience: all
 version: v6.0.0
 last-reviewed: 2026-06-28
-status: accepted
+status: superseded
 principles: 1 (Simplicity), 8 (Boundaries)
 project: developmi-hardened
 repo: github.com/Developmi/hardened
 replaces: ADR-01 (superseded - ADR-07 expands and formalizes the same decision)
 ---
+
+> **Superseded.** Portainer was removed from the suite; container visibility now comes from the observability stack (Grafana and Loki).
 
 ## 1. Context
 

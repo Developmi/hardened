@@ -52,7 +52,7 @@ The Developmi Hardened is segregated into a strict 7-layer architecture.
 **Layer 3 (Observability)**: VictoriaMetrics, Grafana, Loki, scrape targets, alerting.
 **Layer 4 (Networking/Edge)**: Caddy reverse proxy, TLS certs, WAF, ingress routing.
 **Layer 5 (Application Profiles)**: Declarative YAML profile schema per app under `apps/`. Profiles are tested references - deployment is operator-managed.
-**Layer 6 (Runtime Adapters)**: Docker Engine (Compose), Portainer (optional), consolidated backups.
+**Layer 6 (Runtime Adapters)**: Docker Engine (Compose), consolidated backups.
 
 ---
 
@@ -73,7 +73,7 @@ The stack follows a strict precedence model for variables:
 
 SOPS + age (`inventory/group_vars/all/secrets.sops.yml`, `make sops-*`) is the strict Single Source of Truth (SSOT) for secrets. The only Ansible Vault exception is the Tailscale trio (`tailscale_auth_key`, `tailscale_acl_key`, `tailscale_acl_client_id`), which stays vaulted until retirement gate D4 (see [OPERATIONS_RUNBOOK §7.4](operations/OPERATIONS_RUNBOOK.md#74-tailscale-key-rotation)).
 
-- **Global secrets** (`group_vars/all/secrets.sops.yml`): GitHub token, Portainer admin, Telegram bot (SOPS-encrypted with age).
+- **Global secrets** (`group_vars/all/secrets.sops.yml`): GitHub token, Telegram bot (SOPS-encrypted with age).
 - **Tailscale trio** (`group_vars/all/secrets.yml`): the only remaining Ansible Vault contents, until gate D4 (OPERATIONS_RUNBOOK §7.4).
 - **App secrets**: operator-managed `.env` files derived from `apps/<name>/.env.example` (secrets carry `changeme` placeholders - never commit real values).
 
@@ -100,14 +100,14 @@ SOPS + age (`inventory/group_vars/all/secrets.sops.yml`, `make sops-*`) is the s
 
 ### Playbooks & Roles
 
-| File / Prefix                 | Purpose                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `playbooks/site.yml`          | Full OS baseline + compliance (L1 + L2).                                        |
-| `playbooks/l6/*.yml`          | Runtime, Portainer, and backup deployment (L6).                                 |
-| `playbooks/l3/*.yml`          | Observability stack and exporters deployment (L3).                              |
-| `playbooks/l2/compliance.yml` | Auto-collects NIST 800-53 evidence (L2).                                        |
-| `stack_*` (Role)              | Legacy naming - roles are now under `L6_runtime/` (backup, portainer, general). |
-| `*-timers` (Role)             | Scheduled task roles (L5) e.g., `backup-timers`.                                |
+| File / Prefix                 | Purpose                                                              |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `playbooks/site.yml`          | Full OS baseline + compliance (L1 + L2).                             |
+| `playbooks/l6/*.yml`          | Runtime and backup deployment (L6).                                  |
+| `playbooks/l3/*.yml`          | Observability stack and exporters deployment (L3).                   |
+| `playbooks/l2/compliance.yml` | Auto-collects NIST 800-53 evidence (L2).                             |
+| `stack_*` (Role)              | Legacy naming - roles are now under `L6_runtime/` (backup, general). |
+| `*-timers` (Role)             | Scheduled task roles (L5) e.g., `backup-timers`.                     |
 
 ### Tag Conventions
 
@@ -133,7 +133,6 @@ SOPS + age (`inventory/group_vars/all/secrets.sops.yml`, `make sops-*`) is the s
 | **NIST 800-53**    | Compliance | Primary compliance framework. Controls AC-2, CM-7, SC-7, SI-4, AU-12, SC-28 implemented.    |
 | **NIST control**   | Compliance | A specific security control from NIST SP 800-53 (e.g., AC-2, SC-7).                         |
 | **OpenTofu**       | Toolchain  | Open-source infrastructure-as-code tool (Terraform fork) used for Layer 0 provisioning.     |
-| **Portainer**      | Toolchain  | Docker management UI using a pull-based Edge Agent architecture (zero open ports).          |
 | **Tailscale**      | Toolchain  | WireGuard-based private VPN mesh. Provides ACL-driven access with NAT traversal.            |
 | **uv**             | Toolchain  | Python package manager. Used for all toolchain operations (sync, lint, playbook execution). |
 

@@ -69,13 +69,22 @@
       check_mode: false
       when: prune_dangling_images | bool
 
-    - name: "Prune | List the images containers use"
+    - name: "Prune | List the containers"
       ansible.builtin.command:
-        argv: [docker, ps, -a, --format, "{{ '{{.Image}}' }}"]
-      register: _container_images
+        argv: [docker, ps, -a, -q]
+      register: _containers
       changed_when: false
       check_mode: false
       when: prune_dangling_images | bool
+
+    # An image pinned by digest has no tag, so docker lists it as dangling while a container runs from it.
+    - name: "Prune | List the images containers run from"
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'inspect', '--format', '{{.Image}}'] + _containers.stdout_lines }}"
+      register: _container_images
+      changed_when: false
+      check_mode: false
+      when: prune_dangling_images | bool and _containers.stdout_lines | length > 0
 
     - name: "Prune | List unused volumes"
       ansible.builtin.command:
@@ -95,7 +104,7 @@
 
     - name: "Prune | Work out the plan"
       ansible.builtin.set_fact:
-        _plan_images: "{{ ((_dangling.stdout_lines | default([])) | reject('in', _container_images.stdout_lines | default([])) | list) + prune_images }}"
+        _plan_images: "{{ ((_dangling.stdout_lines | default([])) | reject('in', (_container_images.stdout_lines | default([])) | map('regex_replace', '^sha256:(.{12}).*$', '\\1') | list) | list) + prune_images }}"
         _plan_anon_volumes: "{{ (_volumes.stdout_lines | default([])) | select('match', '^[0-9a-f]{64}$') | list }}"
         _plan_volumes: "{{ prune_volumes }}"
         _plan_kernel: "{{ (_autoremove.stdout_lines | default([])) | select('match', '^Purg linux-(image|headers|modules|modules-extra|tools)-') | map('regex_replace', '^Purg (\\S+).*$', '\\1') | list }}"

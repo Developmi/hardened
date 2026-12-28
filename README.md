@@ -81,7 +81,7 @@ It is designed to standardize the security posture of:
 
 - **Brain nodes** for central services, ingress, and observability.
 - **Muscle nodes** for workload execution and optional edge services.
-- **Application stacks** under `apps/` are operator-managed and deploy first-class via native Docker Compose (`git pull` + `docker compose up` on `public_net`); Portainer (Edge agent) is an optional manager when `enable_portainer: true` (ADR-07).
+- **Application stacks** under `apps/` are operator-managed and deploy first-class via native Docker Compose (`git pull` + `docker compose up` on `public_net`).
 
 The project is mapped to **NIST 800-53** controls and emphasizes secrets handling, least privilege, hardened networking, and operational repeatability.
 
@@ -91,7 +91,7 @@ The project is mapped to **NIST 800-53** controls and emphasizes secrets handlin
 
 - 🛡️ **Security-first hardening** with SSH restrictions, firewall controls, audit logging, CrowdSec integration, and SOPS + age encrypted secrets.
 - 🔐 **Private mesh networking** through Tailscale ACL-driven access and minimized public exposure.
-- 🧱 **Modular architecture** using Ansible roles for security, Docker orchestration, observability, compliance, ingress, and Portainer edge operations.
+- 🧱 **Modular architecture** using Ansible roles for security, Docker orchestration, observability, compliance, and ingress operations.
 - 📦 **Optional application bundles** for Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty CRM, Uptime Kuma, and FastAPI (community template).
 - 📈 **Operational visibility** with exporter and observability stack support when capacity allows.
 - 🧪 **Validation gates** executed through Make targets (uv-backed) for linting, syntax checks, and secret scanning.
@@ -124,7 +124,7 @@ This project pattern has been applied to a real-world sovereign cloud-exit migra
 ### Implemented approach
 
 - Sovereign self-hosted stack on high-performance VPS fleet.
-- Pull-based operations model (Portainer Edge pattern).
+- Pull-based operations model (a signed tag is pulled by each host).
 - Caddy + WAF perimeter with hardened default-deny posture.
 - Security automation and compliance-oriented runbooks.
 
@@ -237,7 +237,6 @@ make check-toolchain
 make deploy-hardening
 make deploy-engine
 make deploy-edge BACKEND=caddy TARGET=<brain>
-make deploy-portainer
 make run PLAYBOOK=playbooks/l3/stack.yml TAGS='l3-observability,stack'
 ```
 
@@ -259,7 +258,6 @@ make check-toolchain
 make deploy-hardening
 make deploy-engine
 make deploy-edge BACKEND=caddy TARGET=<brain>
-make deploy-portainer
 make run PLAYBOOK=playbooks/l3/stack.yml TAGS='l3-observability,stack'
 make verify-tailscale
 make verify-crowdsec
@@ -280,7 +278,7 @@ Operational reference index:
 
 - Primary runbook: [docs/operations/OPERATIONS_RUNBOOK.md](docs/operations/OPERATIONS_RUNBOOK.md)
 - Production command-path controls: [docs/operations/OPERATIONS_RUNBOOK.md](docs/operations/OPERATIONS_RUNBOOK.md)
-- Application deployment (via Portainer): [docs/operations/OPERATIONS_RUNBOOK.md](docs/operations/OPERATIONS_RUNBOOK.md)
+- Application deployment (pull GitOps): [docs/operations/OPERATIONS_RUNBOOK.md](docs/operations/OPERATIONS_RUNBOOK.md)
 
 ---
 
@@ -295,7 +293,7 @@ Operational reference index:
 ├── playbooks/l2/                      # L2 - Compliance, hardening
 ├── playbooks/l3/                      # L3 - Observability, exporters
 ├── playbooks/l4/                      # L4 - Networking/Edge proxy
-├── playbooks/l6/                      # L6 - Runtime (Engine, Portainer, backups)
+├── playbooks/l6/                      # L6 - Runtime (Engine, backups)
 ├── playbooks/ops/                     # Operational playbooks (nuke, bootstrap, validate)
 ├── inventory/               # Target host inventory definitions
 ├── group_vars/              # Shared and group-specific variables
@@ -327,7 +325,7 @@ Docker is used for application stacks and observability services, not as the pri
 
 ### Deploy Applications
 
-All 8 application profiles (Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty CRM, Uptime Kuma, FastAPI) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. Compose does not depend on Portainer (ADR-07): with the optional manager enabled (`enable_portainer: true`), the same stacks can be managed through Portainer's UI (Edge agent); with the default `enable_portainer: false`, a compose-only deploy needs no `portainer_*` variables. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
+All 8 application profiles (Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty CRM, Uptime Kuma, FastAPI) deploy as Docker Compose stacks from structured profiles under `apps/`, rendered by the L6 runtime. See [ARCHITECTURE.md §Application Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the full schema.
 
 ### Security Notes
 
@@ -340,7 +338,7 @@ All 8 application profiles (Chatwoot, Metabase, n8n, NocoDB, OpenWebUI, Twenty C
 
 ## 🔧 Configuration & Secrets
 
-This project does not require a root `.env.example`. Runtime secrets are encrypted with SOPS + age and loaded transparently by the `community.sops` vars plugin from `group_vars/all/secrets.sops.yml` and `group_vars/all/managers/portainer.sops.yml` (the Tailscale auth/ACL keys remain in the Ansible Vault until expiry). Application-specific configuration is operator-managed via `apps/<name>/.env`, templated from `apps/<name>/.env.example`. See [ARCHITECTURE.md §App Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the profile schema.
+This project does not require a root `.env.example`. Runtime secrets are encrypted with SOPS + age and loaded transparently by the `community.sops` vars plugin from `group_vars/all/secrets.sops.yml` (the Tailscale auth/ACL keys remain in the Ansible Vault until expiry). Application-specific configuration is operator-managed via `apps/<name>/.env`, templated from `apps/<name>/.env.example`. See [ARCHITECTURE.md §App Profiles](docs/architecture/ARCHITECTURE.md#application-profiles) for the profile schema.
 
 ### Core Secrets Template
 
@@ -348,10 +346,6 @@ This project does not require a root `.env.example`. Runtime secrets are encrypt
 # config-template/inventory/group_vars/all/secrets.yml.example (fill into secrets.sops.yml, then: make sops-encrypt)
 vault_github_token: "GITHUB_TOKEN_GOES_HERE"
 caddy_acme_email: "ops@example.com"
-# Portainer edge keys live in group_vars/all/managers/portainer.sops.yml:
-#   portainer_edge_keys_by_node:
-#     brain-1: "PORTAINER_EDGE_KEY_FOR_BRAIN_1"
-#     muscle-1: "PORTAINER_EDGE_KEY_FOR_MUSCLE_1"
 ```
 
 ### Optional Observability Values
@@ -370,7 +364,7 @@ Application variables are managed through the Ansible variable hierarchy (5-tier
 - `apps/<name>/docker-compose.yml` - pinned compose stack; env via `apps/<name>/.env.example` (operator-managed)
 - `apps/<name>/profile.yml` - metadata (version, DB type, backup schedule, monitoring)
 
-Apps deploy as Compose stacks (optionally managed via Portainer). See [OPERATIONS_RUNBOOK.md §3](docs/operations/OPERATIONS_RUNBOOK.md) for the full deployment guide.
+Apps deploy as Compose stacks. See [OPERATIONS_RUNBOOK.md §3](docs/operations/OPERATIONS_RUNBOOK.md) for the full deployment guide.
 
 ---
 

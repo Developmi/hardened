@@ -19,7 +19,7 @@
 {%   set _ = acl_rules.append({
       'action': 'accept',
       'src': acl_admin_ui_sources,
-      'dst': ['tag:brain:9000', 'tag:brain:9443', 'tag:brain:3000', 'tag:brain:8428', 'tag:brain:3100']
+      'dst': ['tag:brain:3000', 'tag:brain:8428', 'tag:brain:3100']
     })
 %}
 {% endif %}
@@ -55,7 +55,7 @@
 {% set _ = acl_rules.append({
       'action': 'accept',
       'src': ['tag:muscle'],
-  'dst': ['tag:brain:8000', 'tag:brain:9443', 'tag:brain:9100', 'tag:brain:' ~ (observability_cadvisor_port | string), 'tag:brain:' ~ (tailscale_metrics_port | string)]
+  'dst': ['tag:brain:9100', 'tag:brain:' ~ (observability_cadvisor_port | string), 'tag:brain:' ~ (tailscale_metrics_port | string)]
     })
 %}
 {# self-allow: each admin user can reach own devices on any port #}

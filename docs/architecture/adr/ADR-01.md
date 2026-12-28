@@ -5,11 +5,13 @@ owner: maintainers
 audience: all
 version: v6.0.0
 last-reviewed: 2026-06-28
-status: accepted
+status: superseded
 principles: 1 (Simplicity), 6 (Boring)
 project: developmi-hardened
 repo: github.com/Developmi/hardened
 ---
+
+> **Superseded.** Portainer was removed from the suite; this record is kept as history.
 
 ## 1. Context
 

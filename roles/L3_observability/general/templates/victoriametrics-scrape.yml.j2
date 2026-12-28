@@ -46,12 +46,14 @@ scrape_configs:
           instance: '{{ inventory_hostname }}'
 {% endif %}
 
+{% if observability_ship_caddy_logs | bool %}
   # --- Grafana Alloy (Log Shipping Agent self-metrics, D6) ---
   - job_name: 'alloy'
     static_configs:
       - targets: ['alloy:12345']
         labels:
           instance: '{{ inventory_hostname }}'
+{% endif %}
 
   # --- App Profile Scrape Jobs (L5-driven, graceful skip if app_profiles empty) ---
 {% for app in app_profiles | default([]) %}

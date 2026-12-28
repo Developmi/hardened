@@ -27,7 +27,7 @@
     msg: >-
       Unsupported OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
       Supported: Debian 12 (Bookworm), Debian 13 (Trixie), Ubuntu 22.04 (Jammy), 24.04 (Noble), 26.04 (Resolute).
-      See docs/OS_COMPATIBILITY.md.
+      See docs/operations/COMPATIBILITY_MATRIX.md.
   when: >-
     (ansible_facts["distribution"] == "Debian" and (ansible_facts['distribution_version'] is version("12", "<") or ansible_facts['distribution_version'] is version("14", ">=")))
     or (ansible_facts["distribution"] == "Ubuntu" and ansible_facts['distribution_version'] not in l1_supported_ubuntu_versions)

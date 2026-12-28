@@ -5,7 +5,7 @@
 name: fastapi
 version: "1.0.0"
 supported_arch: [amd64, arm64]
-target_group: muscle-3
+target_group: muscle
 
 depends_on: []
 

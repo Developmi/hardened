@@ -8,6 +8,24 @@ status: active
 
 # Changelog
 
+## [9.9.0] - 2026-12-28
+
+### Removed
+
+- Portainer is gone from the suite: the `portainer` role, `playbooks/l6/portainer.yml`, `make deploy-portainer`, the `apps/portainer` profile, the manager variables (`inventory/group_vars/all/managers/`, `enable_portainer`, `portainer_*`) and the Tailscale ACL ports that only served it (9000, 9443 and 8000 towards the brain). The nuke playbook no longer has a `portainer` tag. Container visibility moves to the observability stack (see the roadmap). Remove `managers/portainer.sops.yml` and its `.sops.yaml` rule from your private config; leftovers on hosts can be deleted with `make prune-leftovers` (`prune_volumes`, `prune_files`). `make check-no-real-hosts` now also fails if a Portainer reference comes back.
+
+### Fixed
+
+- `make prune-leftovers` no longer treats an image pinned by digest as a leftover: docker lists it as dangling while a container runs from it, so the run stopped on it. Images are now matched against the image of every container.
+- The Tier1 database backup (`backup-tier1`) no longer keeps a failed dump as a snapshot. It dumps PostgreSQL with the account the container was created with (`POSTGRES_USER`, or `TIER1_PG_USER`) instead of assuming `postgres`, stores each dump with `--stdin-from-command` so a failing dump saves nothing, and keeps going with the other databases before ending non-zero.
+- The platform version shown on the servers (MOTD banner) had a stale default and three definitions. It now has one, read from the release version in `pyproject.toml`; `make check-platform-version` fails when the changelog or the lock file disagree with it.
+
+### Changed
+
+- The nuke guard no longer protects `brain-1` and `muscle-1` by name: protection is data and lives in the private inventory (`nuke_protected=true` on the host, or the `production` group). Set it before updating, otherwise those hosts are no longer protected.
+- No tracked code or default names a specific server any more: the FastAPI example profile targets the `muscle` group, the Tier1 legacy backup tag is the inventory hostname, and the unused `cloud_provider` group variable is gone. `make check-no-real-hosts` fails when one comes back.
+- A brain no longer ships Caddy logs: its observability stack has no Alloy service and no Caddy log mount (`observability_ship_caddy_logs: false` for the brain group; hosts that ship Caddy logs keep the default `true`).
+
 ## [9.8.0] - 2026-12-28
 
 ### Added

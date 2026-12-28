@@ -102,14 +102,13 @@ Acceptance gates that must pass before the platform is considered validated for 
 
 ## Gate 6: L6 Runtime
 
-**Description**: Docker Engine deployed, Portainer optional, backup rotation verified.
+**Description**: Docker Engine deployed, backup rotation verified.
 
-| Criteria                 | Pass                                                                      | Fail                                  |
-| ------------------------ | ------------------------------------------------------------------------- | ------------------------------------- |
-| **Docker Engine**        | Docker 27.x running on all hosts requiring runtime                        | Docker not installed or wrong version |
-| **Portainer (optional)** | Portainer BE accessible if deployed; no errors if not deployed            | Portainer deployed but unreachable    |
-| **Backup rotation**      | `systemctl list-timers` shows active backup timers with correct schedules | Backup timers missing or failing      |
-| **Stack backup**         | L6 `stack_backup` produces runtime state snapshots                        | No stack_backup evidence              |
+| Criteria            | Pass                                                                      | Fail                                  |
+| ------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
+| **Docker Engine**   | Docker 27.x running on all hosts requiring runtime                        | Docker not installed or wrong version |
+| **Backup rotation** | `systemctl list-timers` shows active backup timers with correct schedules | Backup timers missing or failing      |
+| **Stack backup**    | L6 `stack_backup` produces runtime state snapshots                        | No stack_backup evidence              |
 
 **Verification method**: `docker --version`, `systemctl list-timers | grep backup`, check `/srv/backups/stack/`
 

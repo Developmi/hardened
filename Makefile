@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -484,11 +484,6 @@ deploy-backups: ## Deploy unified backup engine & stack backups (L6)
 	$(ANSIBLE_RUN) playbooks/l6/backup-stack.yml $(ANSIBLE_FLAGS) --limit brain
 	$(ANSIBLE_RUN) playbooks/l6/backup-engine.yml $(ANSIBLE_FLAGS)
 
-deploy-portainer: ## Deploy optional Portainer runtime (Maintenance / Experimental) [TARGET=muscle]
-	@echo "⚠️  [WARNING] Portainer runtime is in MAINTENANCE / EXPERIMENTAL mode."
-	@echo "⚠️  [NOTICE] Running Portainer exposes the docker.sock attack surface. Operator executes under their own responsibility."
-	$(ANSIBLE_RUN) playbooks/l6/portainer.yml -e enable_portainer=true $(ANSIBLE_FLAGS)
-
 deploy-platform: ## Deploy complete core platform (hardening→engine→monitoring→backups)
 	@echo "=== Full Core Platform Deployment ==="
 	@$(MAKE) deploy-hardening
@@ -543,7 +538,7 @@ reboot: ## Controlled rolling reboot with health verification [TARGET=<host>]
 upgrade: ## Controlled rolling OS package upgrade [TARGET=<host>]
 	$(ANSIBLE_RUN) playbooks/ops/upgrade.yml $(ANSIBLE_FLAGS)
 
-nuke: ## Destructive teardown, TARGET=<host> required, never brain-1/muscle-1 [CONFIRM=DESTROY_ALL_INFRASTRUCTURE]
+nuke: ## Destructive teardown, TARGET=<host> required, never a protected host [CONFIRM=DESTROY_ALL_INFRASTRUCTURE]
 	@test -n "$(TARGET)" || (echo "ERROR: Nuke needs TARGET=<host>; it never acts on every host." && exit 1)
 	@test "$(CONFIRM)" = "$(NUKE_CONFIRM_PHRASE)" || (echo "ERROR: Nuke requires explicit confirmation. Set CONFIRM=$(NUKE_CONFIRM_PHRASE)" && exit 1)
 	@echo "=== NUKE: DESTROYING $(TARGET) ==="
@@ -611,14 +606,14 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
 	test-security scan-fs scan-config scan-base scan-image release-ready \
 	sops-init sops-edit sops-encrypt sops-view config-init check-config deploy-apps \
 	deploy-bootstrap deploy-hardening deploy-engine deploy-edge \
-	deploy-monitoring deploy-backups deploy-portainer deploy-platform \
+	deploy-monitoring deploy-backups deploy-platform \
 	run validate verify nuke reboot upgrade \
 	deploy deploy-first check dry-run precommit-run precommit-install \
 	install-collections check-toolchain setup-toolchain deploy-l1 deploy-lockdown \
@@ -661,6 +656,12 @@ check-config-init: ## Self-test config-init: one template location, complete see
 
 check-prune-leftovers: ## Self-test: leftovers are removed only when unused, and check mode removes nothing
 	@bash tests/prune-leftovers/run.sh
+
+check-no-real-hosts: ## Self-test: no specific server is named in tracked code or defaults
+	@bash tests/no-real-hosts/run.sh
+
+check-platform-version: ## Self-test: one platform version, read from the release version
+	@bash tests/platform-version/run.sh
 
 check-bootstrap-access: ## Self-test: bootstrap access is closed safely, never for the account in use, and check mode changes nothing
 	@bash tests/bootstrap-access/run.sh

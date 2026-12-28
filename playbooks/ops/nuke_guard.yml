@@ -5,8 +5,9 @@
 # Lives in the playbook, not only in the Makefile, so calling the playbook
 # directly gets the same protection.
 #   - An explicit --limit is mandatory ("all" and "*" do not count).
-#   - brain-1 and muscle-1, members of [production], and any host with
-#     nuke_protected=true in the inventory are never valid targets. One
+#   - Members of [production] and any host with nuke_protected=true in the
+#     inventory are never valid targets. The protection is data and lives in
+#     the private inventory: this playbook protects no host by name. One
 #     protected host stops the whole run, so a mixed target list cannot
 #     partly proceed.
 # ==============================================================================
@@ -16,9 +17,7 @@
   gather_facts: false
   tags: [nuke, always]
   vars:
-    nuke_protected_hosts:
-      - brain-1
-      - muscle-1
+    nuke_protected_hosts: []
   tasks:
     - name: Require an explicit limit (never act on every host)
       ansible.builtin.assert:

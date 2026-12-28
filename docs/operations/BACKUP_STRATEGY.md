@@ -39,10 +39,10 @@ this document is the operator how-to and does not duplicate that reference.
 
 The platform separates backup into two independent layers per [ADR-09](../architecture/adr/ADR-09.md) (now superseded - both layers served by a single consolidated `roles/L6_runtime/backup/` role with `backup_role_source` dispatch):
 
-| Layer  | Role                       | What It Protects                                                | Restic Repo Prefix | Mechanism                  |
-| ------ | -------------------------- | --------------------------------------------------------------- | ------------------ | -------------------------- |
-| **L5** | `roles/L6_runtime/backup/` | Application data: database dumps, uploads, config files         | `restic/`          | Ephemeral Docker container |
-| **L6** | `roles/L6_runtime/backup/` | Runtime state: Docker volumes, Portainer configs, Compose state | `stack-restic/`    | Installed Restic binary    |
+| Layer  | Role                       | What It Protects                                        | Restic Repo Prefix | Mechanism                  |
+| ------ | -------------------------- | ------------------------------------------------------- | ------------------ | -------------------------- |
+| **L5** | `roles/L6_runtime/backup/` | Application data: database dumps, uploads, config files | `restic/`          | Ephemeral Docker container |
+| **L6** | `roles/L6_runtime/backup/` | Runtime state: Docker volumes configs, Compose state    | `stack-restic/`    | Installed Restic binary    |
 
 ### Why Two Layers?
 
@@ -54,7 +54,7 @@ L5 and L6 are intentionally separate - they protect different things with differ
 ### Boundary Contract
 
 ```
-L5 - backup:       NEVER touches Portainer configs, Compose state, Docker daemon
+L5 - backup:       NEVER touches Compose state, Docker daemon
 L6 - backup:        NEVER touches DB dumps, app uploads, app config files
 ```
 
@@ -166,7 +166,7 @@ when it is absent, so the schedule is safe to deploy everywhere.
 The suite provides backup for:
 
 - **Application data backup (L6_runtime/backup, engine mode)** - SUPPORTED. Per-app database dumps and declared volume tarballs via the unified engine. See §2.1 for the flow.
-- **Stack config backup (L6_runtime/backup, stack mode)** - SUPPORTED. Caddy, Portainer, and monitoring stack state backed up via the installed Restic binary (stack-restic prefix).
+- **Stack config backup (L6_runtime/backup, stack mode)** - SUPPORTED. Caddy, and monitoring stack state backed up via the installed Restic binary (stack-restic prefix).
 
 > **Application data backup is the operator's responsibility.** The stack provides database backup and stack config backup as supported features. Per-app backup scope (uploads, file volumes, custom data directories) must be configured by the operator. The [INCIDENT_RESPONSE_DR.md](INCIDENT_RESPONSE_DR.md) document provides restore procedures for reference.
 
@@ -449,7 +449,7 @@ Full disaster recovery procedures are documented in [`docs/operations/INCIDENT_R
      AWS_SECRET_ACCESS_KEY="<r2-secret>" \
      restic restore <snapshot-id> --target /srv/backups/stack-restic/
    ```
-3. **Re-deploy stacks**: Use Portainer or `ansible-playbook playbooks/l4/edge.yml` to re-deploy affected containers.
+3. **Re-deploy stacks**: Use `ansible-playbook playbooks/l4/edge.yml` to re-deploy affected containers.
 
 ### Secrets Recovery
 

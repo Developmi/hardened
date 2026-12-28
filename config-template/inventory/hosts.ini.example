@@ -54,5 +54,4 @@ cluster_name=cluster_primary
 app_base_dir=/srv/app
 
 # Optional overrides
-# cloud_provider=hetzner   # oci | aws | gcp | azure
 # server_role=brain        # brain | muscle

@@ -7,7 +7,7 @@
 # Input vars (caller MUST set these before include_tasks):
 #   userns_container_uid  - container's UID (int, e.g. 1337 for caddy, 472 for grafana, 0 for root)
 #   userns_container_gid  - container's GID (int)
-#   userns_output_prefix  - prefix for output facts (string, e.g. "_caddy", "observability", "portainer")
+#   userns_output_prefix  - prefix for output facts (string, e.g. "_caddy", "observability")
 #
 # Output facts (set by this include):
 #   {prefix}_userns_enabled   - bool: true when Docker userns-remap is active

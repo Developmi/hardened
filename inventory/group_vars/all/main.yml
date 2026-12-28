@@ -1,16 +1,15 @@
 ---
 # Platform metadata
 platform_name: "Developmi Hardened"
-platform_version: "v8.0.0"
 
-# Shared external Docker network (L3 observability stack, L4 caddy, L6 portainer)
+# Shared external Docker network (L3 observability stack, L4 caddy)
 shared_network_name: "public_net"
 
 # Observability stack network (for VictoriaMetrics/Grafana/Loki)
 observability_stack_network_name: "{{ shared_network_name }}"
 observability_stack_network_external: true
 
-# Portainer stack environment defaults for observability compose
+# Observability stack port defaults
 observability_stack_victoria_port: "8428:8428"
 observability_stack_loki_port: "3100:3100"
 observability_stack_grafana_port: "3000:3000"
@@ -211,10 +210,6 @@ backup_repo_base_url: >-
 # =============================================================================
 # L6 RUNTIME ADAPTER
 # =============================================================================
-# Manager: Portainer is optional per ADR-07 (Engine/Manager Decoupling).
-# Set to true to deploy Portainer BE as a stack on top of Engine.
-enable_portainer: false
-
 # /proc hidepid=2 reader group (node_exporter, etc.)
 # GID is auto-assigned by Ansible group task, then resolved via getent.
 # No hardcoded GID - value below is the group name only.

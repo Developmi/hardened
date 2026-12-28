@@ -33,9 +33,15 @@ cat >"$WORK/bin/docker" <<'S'
 #!/usr/bin/env bash
 case "$1" in
     inspect) exit 0 ;;
+    ps) [ -n "${STUB_TIER1:-}" ] && printf 'testdb postgres:17-alpine\ncache valkey/valkey:8-alpine\n'; exit 0 ;;
     exec)
         case "$*" in
             *python3*) while [ "$1" != python3 ]; do shift; done; shift; exec python3 "$@" ;;
+            *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
+            *pg_dumpall*) [[ "$*" == *"-U appuser"* ]] || { echo 'pg_dumpall: role does not exist' >&2; exit 1; }
+                          echo "CREATE TABLE t (id int);"; exit 0 ;;
+            *dump.rdb*) echo RDBDATA; exit 0 ;;
+            *valkey-cli*) exit 0 ;;
             *pg_dump*) if [ -n "${STUB_EXPECT_PWD:-}" ] && [[ "$*" != *"-e PGPASSWORD"* ]]; then echo "credential not forwarded" >&2; exit 1; fi
                        if [ -n "${STUB_DUMP_FAIL:-}" ]; then echo "pg_dump: role does not exist" >&2; exit 1; fi
                        echo "CREATE TABLE t (id int);" ;;
@@ -47,7 +53,7 @@ cat >"$WORK/bin/restic" <<'S'
 # Stored data lands in $STUB_REPO/snapshot only when the data source succeeds, like restic.
 if [ "$1" = forget ]; then echo "$*" >>"$STUB_REPO/forget"; exit 0; fi
 [ "$1" = backup ] || exit 0
-echo "$*" >"$STUB_REPO/backup-args"
+echo "$*" >"$STUB_REPO/backup-args"; echo "$*" >>"$STUB_REPO/backup-log"
 shift
 mode=stdin
 for a in "$@"; do [ "$a" = --stdin-from-command ] && mode=cmd; done
@@ -112,6 +118,25 @@ engine bad '{"method": "sqlite", "db_type": "sqlite", "db_container": "testdb", 
 ENGINE=bad run "an unsafe database path is refused" fail
 engine badret '{"method": "sqlite", "db_type": "sqlite", "db_container": "testdb", "db_path": "/data/records.db", "retention_within": "forever; rm"}'
 ENGINE=badret run "an invalid retention is refused before any backup" fail
+
+# Tier1: databases found by image are dumped with the account the container was created with, a failing
+# dump stores no snapshot and fails the run, and it never hides the other databases.
+T1="${TIER1_TEMPLATE:-$ROOT/roles/L6_runtime/backup/templates/backup-tier1.sh.j2}"
+"$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$T1" <<'PY' | sed "s#/etc/restic/env#$WORK/env#g" >"$WORK/tier1.sh"
+import sys, jinja2
+print(jinja2.Template(open(sys.argv[1]).read(), keep_trailing_newline=True).render(restic_appdata_repo_url="local:repo"))
+PY
+ENGINE=tier1 run "tier1 stores the database and the cache" ok STUB_TIER1=1
+if ! { grep -q 'tier1,postgresql,testdb' "$WORK/repo/backup-log" && grep -q 'tier1,valkey,cache' "$WORK/repo/backup-log"; }; then
+    echo "FAIL - tier1 did not store both databases"; fail=1
+fi
+rm -rf "$WORK/repo"; mkdir -p "$WORK/repo"
+env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" STUB_TIER1=1 STUB_PG_USER=other bash "$WORK/tier1.sh" >"$WORK/out" 2>&1
+rc=$?
+[ "$rc" -ne 0 ] || { echo "FAIL - tier1 reported success after a failed dump"; fail=1; }
+grep -q 'RDBDATA' "$WORK/repo/snapshot" || { echo "FAIL - a failing database hid the other one"; fail=1; }
+! grep -q 'CREATE TABLE' "$WORK/repo/snapshot" || { echo "FAIL - a failed dump was kept as a snapshot"; fail=1; }
+[ "$fail" -ne 0 ] || echo "ok   - a failing dump stores nothing, fails the run and never hides the other database"
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"
