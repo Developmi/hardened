@@ -44,23 +44,27 @@ classify_image() {
   esac
 }
 
+# Every dump goes through `restic backup --stdin-from-command`: when the dump fails restic stores no
+# snapshot (a plain pipe would save an empty one and make the backup look healthy).
 dump_postgres() {
-  local container="$1"
-  docker exec -i "$container" pg_dumpall -U "${TIER1_PG_USER:-postgres}" \
-    | gzip --rsyncable \
-    | restic backup --stdin \
-        --stdin-filename "tier1_${container}_${TIMESTAMP}.sql.gz" \
-        --tag "tier1,postgresql,${container}" --host "$HOST"
+  local container="$1" user
+  # The superuser is the one the container was created with (POSTGRES_USER), never assumed to be "postgres".
+  user="$(docker exec "$container" printenv POSTGRES_USER 2>/dev/null || true)"
+  user="${TIER1_PG_USER:-${user:-postgres}}"
+  restic backup --stdin-from-command \
+    --stdin-filename "tier1_${container}_${TIMESTAMP}.sql.gz" \
+    --tag "tier1,postgresql,${container}" --host "$HOST" \
+    -- bash -o pipefail -c 'docker exec -i "$1" pg_dumpall -U "$2" | gzip --rsyncable' _ "$container" "$user"
 }
 
 dump_valkey() {
   local container="$1"
   docker exec "$container" sh -c \
     'valkey-cli SAVE 2>/dev/null || redis-cli SAVE 2>/dev/null || true' || true
-  docker exec -i "$container" sh -c 'cat /data/dump.rdb' \
-    | restic backup --stdin \
-        --stdin-filename "tier1_${container}_${TIMESTAMP}.rdb" \
-        --tag "tier1,valkey,${container}" --host "$HOST"
+  restic backup --stdin-from-command \
+    --stdin-filename "tier1_${container}_${TIMESTAMP}.rdb" \
+    --tag "tier1,valkey,${container}" --host "$HOST" \
+    -- docker exec -i "$container" sh -c 'cat /data/dump.rdb'
 }
 
 dump_clickhouse() {
@@ -73,20 +77,20 @@ dump_clickhouse() {
   if docker exec "$container" sh -c \
       'command -v clickhouse-backup >/dev/null 2>&1'; then
     log "clickhouse: clickhouse-backup present on '$container'; using it"
-    docker exec "$container" clickhouse-backup create "$stamp"
+    docker exec "$container" clickhouse-backup create "$stamp" || return 1
   else
     log "clickhouse: clickhouse-backup absent on '$container'; falling back to clickhouse-client BACKUP"
     docker exec "$container" clickhouse-client --query \
-      "BACKUP ALL TABLES TO Disk('backups', '${stamp}')"
+      "BACKUP ALL TABLES TO Disk('backups', '${stamp}')" || return 1
   fi
-  docker exec -i "$container" sh -c \
-    'tar -C /var/lib/clickhouse/backups -czf - .' \
-    | restic backup --stdin \
-        --stdin-filename "tier1_${container}_${TIMESTAMP}.tar.gz" \
-        --tag "tier1,clickhouse,${container}" --host "$HOST"
+  restic backup --stdin-from-command \
+    --stdin-filename "tier1_${container}_${TIMESTAMP}.tar.gz" \
+    --tag "tier1,clickhouse,${container}" --host "$HOST" \
+    -- docker exec -i "$container" sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
 }
 
 found=0
+failed=0
 # Discovery reads on FD 3 so the dump commands (which may inherit stdin, e.g.
 # `docker exec -i`) can never consume the discovery stream.
 while IFS=' ' read -r name image <&3; do
@@ -95,14 +99,18 @@ while IFS=' ' read -r name image <&3; do
   [ -n "$engine" ] || continue
   found=$((found + 1))
   log "Tier1 discovered container '$name' (image='$image', engine='$engine')"
-  case "$engine" in
-    postgres)   dump_postgres "$name" ;;
-    valkey)     dump_valkey "$name" ;;
-    clickhouse) dump_clickhouse "$name" ;;
-  esac
+  # One failing database never hides the others: keep going, then end non-zero.
+  if ! "dump_${engine}" "$name"; then
+    failed=$((failed + 1))
+    log "FAILED: the dump of '$name' stored no snapshot"
+  fi
 done 3< <(docker ps --format '{% raw %}{{.Names}} {{.Image}}{% endraw %}' 2>/dev/null || true)
 
 if [ "$found" -eq 0 ]; then
   log "no Tier1 database containers on $HOST; nothing to do"
+fi
+if [ "$failed" -gt 0 ]; then
+  log "completed with $failed failed dump(s)"
+  exit 1
 fi
 log "completed"

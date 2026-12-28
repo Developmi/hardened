@@ -50,4 +50,19 @@ check "brain stack network is managed by L3 (no Caddy to create it)" bash -c "gr
 
 # 5. No dead firewall variables in the group vars.
 check "no dead firewall_* variables" bash -c "! grep -rqE '^firewall_(allow|ssh|docker)' '$ROOT/inventory/group_vars/'"
+# 6. A brain runs no Caddy, so Alloy and its Caddy log mount are not part of its stack; a host that ships Caddy logs keeps them.
+render_stack() { (cd "$ROOT" && tools/bin/uv run --locked python - "$1" <<'PY'
+import sys, jinja2
+env = jinja2.Environment(undefined=jinja2.ChainableUndefined); env.filters["bool"] = bool
+for f in ("observability-stack-docker-compose.yml.j2", "victoriametrics-scrape.yml.j2"):
+    t = env.from_string(open("roles/L3_observability/general/templates/" + f).read())
+    print(t.render(observability_ship_caddy_logs=(sys.argv[1] == "yes")))
+PY
+); }
+shipping_off="$(render_stack no)"
+shipping_on="$(render_stack yes)"
+check "the stack renders" grep -q "grafana" <<<"$shipping_off"
+check "brain turns Caddy log shipping off" grep -q '^observability_ship_caddy_logs: false' "$ROOT/inventory/group_vars/brain/main.yml"
+check "no Alloy or Caddy mount when shipping is off" bash -c "! grep -Eq 'alloy|caddy-data' <<<\"\$1\"" _ "$shipping_off"
+check "Alloy and the Caddy mount stay when shipping is on" grep -q 'caddy-data' <<<"$shipping_on"
 exit "$fail"

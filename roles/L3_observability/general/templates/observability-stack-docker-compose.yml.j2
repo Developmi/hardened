@@ -39,6 +39,7 @@ services:
     networks:
       - {{ observability_stack_network_name }}
 
+{% if observability_ship_caddy_logs | bool %}
   # ----------------------------------------------------------------
   # ALLOY (log shipping: Caddy files -> Loki) — D6 contract §7
   # ----------------------------------------------------------------
@@ -71,6 +72,7 @@ services:
     networks:
       - {{ observability_stack_network_name }}
 
+{% endif %}
   # ----------------------------------------------------------------
   # GRAFANA
   # ----------------------------------------------------------------

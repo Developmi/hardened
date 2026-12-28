@@ -32,3 +32,6 @@ tailscale_serve_target: "3000"
 
 # The observability stack creates its own network: there is no edge on a brain to do it.
 observability_stack_network_external: false
+
+# A brain runs no Caddy: there are no Caddy log files for Alloy to ship.
+observability_ship_caddy_logs: false

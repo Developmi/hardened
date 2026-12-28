@@ -39,3 +39,6 @@ observability_blackbox_module: "http_2xx"
 # ─── Graceful degradation when L5 has not loaded app_profiles ─────────────────
 # default empty list; L5 populates at runtime via group_vars
 app_profiles: []
+
+# Ship the Caddy log files of the same host to Loki through Alloy. A brain runs no Caddy, so it turns this off.
+observability_ship_caddy_logs: true

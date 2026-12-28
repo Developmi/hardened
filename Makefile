@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-public-addresses check-deploy-check check-seed-secrets check-secret-files ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -611,7 +611,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -661,6 +661,9 @@ check-config-init: ## Self-test config-init: one template location, complete see
 
 check-prune-leftovers: ## Self-test: leftovers are removed only when unused, and check mode removes nothing
 	@bash tests/prune-leftovers/run.sh
+
+check-platform-version: ## Self-test: one platform version, read from the release version
+	@bash tests/platform-version/run.sh
 
 check-bootstrap-access: ## Self-test: bootstrap access is closed safely, never for the account in use, and check mode changes nothing
 	@bash tests/bootstrap-access/run.sh

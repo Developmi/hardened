@@ -13,6 +13,12 @@ status: active
 ### Fixed
 
 - `make prune-leftovers` no longer treats an image pinned by digest as a leftover: docker lists it as dangling while a container runs from it, so the run stopped on it. Images are now matched against the image of every container.
+- The Tier1 database backup (`backup-tier1`) no longer keeps a failed dump as a snapshot. It dumps PostgreSQL with the account the container was created with (`POSTGRES_USER`, or `TIER1_PG_USER`) instead of assuming `postgres`, stores each dump with `--stdin-from-command` so a failing dump saves nothing, and keeps going with the other databases before ending non-zero.
+- The platform version shown on the servers (MOTD banner) had a stale default and three definitions. It now has one, read from the release version in `pyproject.toml`; `make check-platform-version` fails when the changelog or the lock file disagree with it.
+
+### Changed
+
+- A brain no longer ships Caddy logs: its observability stack has no Alloy service and no Caddy log mount (`observability_ship_caddy_logs: false` for the brain group; hosts that ship Caddy logs keep the default `true`).
 
 ## [9.8.0] - 2026-12-28
 

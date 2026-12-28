@@ -12,7 +12,7 @@ repo: github.com/Developmi/hardened
 
 # Release Procedure
 
-Current latest release: `v8.0.0` (see [CHANGELOG.md](../../CHANGELOG.md) for the full history).
+The current release is the top entry of [CHANGELOG.md](../../CHANGELOG.md). Its version lives in `pyproject.toml` and is the only place to change: the platform version shown on the servers (MOTD banner) is read from it, and `make check-platform-version` fails when the changelog or the lock file disagree.
 
 This document defines the standard process for all future releases.
 

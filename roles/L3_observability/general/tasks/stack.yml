@@ -274,6 +274,7 @@
         }
       }
     mode: "0644"
+  when: observability_ship_caddy_logs | bool
   tags: [l3-observability, observability, monitoring, stack, observability_stack, alloy, loki]
 
 - name: Ensure Alloy data directory exists (UID 1337 — Caddy UID)
@@ -284,6 +285,7 @@
     owner: "{{ (observability_effective_uid | int) + 1337 }}"
     group: "{{ (observability_effective_gid | int) + 1337 }}"
     recurse: true
+  when: observability_ship_caddy_logs | bool
   tags: [l3-observability, observability, monitoring, stack, observability_stack, alloy]
 
 - name: Create Grafana datasource config
