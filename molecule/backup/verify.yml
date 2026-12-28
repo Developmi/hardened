@@ -1704,13 +1704,16 @@
         success_msg: "All password lookups keyed by inventory_hostname (D4)"
 
     # 6.2 / D4: the no-re-init contract is expressed as an existence guard.
-    - name: "GATE 6.2: R2 init is marker-guarded, never unconditional (D4)"
+    # A marker file cannot be the guard: it survives a move to another bucket and would skip the
+    # init of the new, empty repository. The guard is a read-only probe of the repository itself.
+    - name: "GATE 6.2: R2 init is probe-guarded, never unconditional and never marker-guarded (D4)"
       ansible.builtin.assert:
         that:
-          - (lookup('file', role_tasks_dir + '/repo-init.yml')) is search('/etc/restic/.repo-initialized')
-          - (lookup('file', role_tasks_dir + '/repo-init.yml')) is search('repo_init_marker.stat.exists')
-        fail_msg: "repo-init.yml does not guard `restic init` behind the marker (D4 no-re-init)"
-        success_msg: "restic init is marker-guarded (D4 no-re-init)"
+          - (lookup('file', role_tasks_dir + '/repo-init.yml')) is search('_stack_repo_probe.rc')
+          - (lookup('file', role_tasks_dir + '/repo-init.yml')) is search('- config')
+          - (lookup('file', role_tasks_dir + '/repo-init.yml')) is not search('repo_init_marker')
+        fail_msg: "repo-init.yml must probe the repository (restic cat config) before `restic init` (D4 no-re-init)"
+        success_msg: "restic init is probe-guarded (D4 no-re-init)"
 
     # 6.4 / open Q1: the divergent-host copy falls back to the stack-config repo.
     - name: "GATE 6.4: Divergent host resolves to the stack-config repo (open Q1)"

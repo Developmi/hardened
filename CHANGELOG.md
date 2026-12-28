@@ -8,6 +8,13 @@ status: active
 
 # Changelog
 
+## [9.5.1] - 2026-12-28
+
+### Fixed
+
+- Moving a host to its own backup bucket now initializes the stack repository in the new bucket. The deploy used a marker file to decide whether to run `restic init`; the marker survived the move, so the new, empty repository was never created and the deploy failed at the accessibility check. It now probes the repository (`restic cat config`) and initializes only when it does not exist.
+- `make deploy-backup-engine CHECK=1` and `make deploy-backup-stack CHECK=1` no longer fail on a host that has no backups yet: the restic binary permissions and the timers that the run itself creates are tolerated in check mode.
+
 ## [9.5.0] - 2026-12-27
 
 ### Added

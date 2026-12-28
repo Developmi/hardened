@@ -58,7 +58,8 @@
     mode: "0755"
     owner: root
     group: root
-  when: restic_install_needed | bool
+  # In check mode the binary is not downloaded, so there is nothing to change yet.
+  when: restic_install_needed | bool and not ansible_check_mode
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Verify Restic binary version"  # noqa: command-instead-of-module

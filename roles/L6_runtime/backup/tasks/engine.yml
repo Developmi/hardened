@@ -115,6 +115,11 @@
     enabled: true
     state: started
     daemon_reload: true
+  register: _tier1_timer_enable
+  # In check mode a timer unit that this run would create does not exist yet.
+  failed_when:
+    - _tier1_timer_enable is failed
+    - not (ansible_check_mode and 'Could not find the requested service' in (_tier1_timer_enable.msg | default('')))
   tags: [l6-runtime, backup, backup_engine, backup_tier1]
 
 - name: "Engine | Deploy the failure alert unit"

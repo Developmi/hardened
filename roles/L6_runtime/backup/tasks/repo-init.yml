@@ -1,14 +1,13 @@
 # ---
 # COMPLIANCE WARNING:
 # Restic repository initialization creates the S3 repository structure at R2.
-# Idempotent via marker file /etc/restic/.repo-initialized.
+# Idempotent: `restic init` runs only when a read-only probe shows the repository does not exist.
 # Restic init uses the repo password from the SOPS file - never logged (no_log: true).
-# If the marker is deleted, re-init will create a NEW repo (old data unreachable).
 #
 # NO-RE-INIT CONTRACT (design D4 / task 6.2): the migration reuses the EXISTING
 # repository URLs and the EXISTING per-host password. This file must never
 # re-initialize a live repository - the `restic init` call is guarded by an
-# existence check (marker file). A re-init would orphan every existing snapshot.
+# existence probe. A re-init would orphan every existing snapshot.
 # The local second medium init/seed lives in repo-init-local.yml (D1); it is
 # included below so the stack path keeps its previous net behaviour.
 #
@@ -16,13 +15,30 @@
 # for every host, matching the app-data repo path `restic/<inventory_hostname>`.
 # ---
 ---
-- name: "Check if Restic repository is already initialized"
-  ansible.builtin.stat:
-    path: /etc/restic/.repo-initialized
-  register: repo_init_marker
+# Read-only existence probe of the stack repository. `restic cat config` succeeds only when the
+# repository already exists; it never mutates it. A marker file is NOT used: it survives a move
+# to another bucket and would skip the init of the new, empty repository.
+- name: "Probe the Restic repository read-only (no-re-init, D4)"  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    argv:
+      - "{{ restic_install_path }}"
+      - cat
+      - config
+      - --repo
+      - "{{ restic_repo_url }}"
+  environment:
+    RESTIC_PASSWORD: "{{ lookup('vars', 'restic_password_' ~ inventory_hostname | replace('-', '_')) }}"
+    AWS_ACCESS_KEY_ID: "{{ restic_r2_access_key_id }}"
+    AWS_SECRET_ACCESS_KEY: "{{ restic_r2_secret_access_key }}"
+    AWS_DEFAULT_REGION: "auto"
+  register: _stack_repo_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
   tags: [l6-runtime, stack_backup, restic]
 
-- name: "Initialize Restic repository on {{ ansible_hostname }}"  # noqa: command-instead-of-module
+- name: "Initialize Restic repository on {{ ansible_hostname }} (only when it does not exist)"  # noqa: command-instead-of-module
   ansible.builtin.command: >
     restic init
     --repo "{{ restic_repo_url }}"
@@ -31,19 +47,9 @@
     AWS_ACCESS_KEY_ID: "{{ restic_r2_access_key_id }}"
     AWS_SECRET_ACCESS_KEY: "{{ restic_r2_secret_access_key }}"
     AWS_DEFAULT_REGION: "auto"
-  when: not repo_init_marker.stat.exists
+  when: (_stack_repo_probe.rc | default(1)) != 0
   no_log: true
   register: restic_init_result
-  tags: [l6-runtime, stack_backup, restic]
-
-- name: "Create repo initialized marker"
-  ansible.builtin.file:
-    path: /etc/restic/.repo-initialized
-    state: touch
-    mode: "0600"
-    owner: root
-    group: root
-  when: not repo_init_marker.stat.exists
   tags: [l6-runtime, stack_backup, restic]
 
 - name: "Verify repository is accessible (restic stats)"  # noqa: command-instead-of-module
