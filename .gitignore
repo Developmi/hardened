@@ -127,7 +127,6 @@ inventory/group_vars/all/apps.yml
 age/keys.txt
 # Plaintext staging copies - never commit; encrypt in place with make sops-encrypt
 inventory/group_vars/all/secrets.sops.yml.plaintext
-inventory/group_vars/all/managers/portainer.sops.yml.plaintext
 *.sops.yml.plaintext
 *.sops.*.plaintext
 
@@ -136,7 +135,6 @@ inventory/group_vars/all/managers/portainer.sops.yml.plaintext
 .sops.yaml
 !config-template/.sops.yaml
 inventory/group_vars/all/secrets.sops.yml
-inventory/group_vars/all/managers/portainer.sops.yml
 inventory/hosts.mapping.yml
 
 # =================================================

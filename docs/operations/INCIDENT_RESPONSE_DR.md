@@ -85,7 +85,7 @@ ansible-playbook playbooks/l3/exporters.yml \
 ansible-playbook playbooks/l4/edge.yml \
   --limit <new-brain-host>
 
-# 4. L6 (Runtime / Docker / Portainer Engine)
+# 4. L6 (Runtime / Docker Engine)
 ansible-playbook playbooks/l6/engine.yml \
   --limit <new-brain-host>
 ```
@@ -93,7 +93,7 @@ ansible-playbook playbooks/l6/engine.yml \
 Alternative unified setup commands (if utilizing stack configuration files directly):
 
 - Ingress: `ansible-playbook playbooks/l4/edge.yml`
-- Runtime: `ansible-playbook playbooks/l6/engine.yml` then `ansible-playbook playbooks/l6/portainer.yml`
+- Runtime: `ansible-playbook playbooks/l6/engine.yml`
 
 #### Step 3: Restore Restic Repository Access
 
@@ -131,13 +131,13 @@ Restore must follow this dependency chain. Apps without known cross-dependencies
 
 Provision the host layers before any app data restore.
 
-| Layer | Purpose                                                | Provisioning                                                             |
-| ----- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
-| L1    | OS baseline                                            | `ansible-playbook site.yml`                                              |
-| L2    | Compliance (SSH, firewall, fail2ban, CrowdSec, kernel) | `ansible-playbook site.yml`                                              |
-| L3    | Observability                                          | `ansible-playbook playbooks/l3/stack.yml`, `playbooks/l3/exporters.yml`  |
-| L4    | Ingress (Caddy)                                        | `ansible-playbook playbooks/l4/edge.yml`                                 |
-| L6    | Runtime (Docker, Portainer)                            | `ansible-playbook playbooks/l6/engine.yml`, `playbooks/l6/portainer.yml` |
+| Layer | Purpose                                                | Provisioning                                                            |
+| ----- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| L1    | OS baseline                                            | `ansible-playbook site.yml`                                             |
+| L2    | Compliance (SSH, firewall, fail2ban, CrowdSec, kernel) | `ansible-playbook site.yml`                                             |
+| L3    | Observability                                          | `ansible-playbook playbooks/l3/stack.yml`, `playbooks/l3/exporters.yml` |
+| L4    | Ingress (Caddy)                                        | `ansible-playbook playbooks/l4/edge.yml`                                |
+| L6    | Runtime (Docker)                                       | `ansible-playbook playbooks/l6/engine.yml`                              |
 
 ### Phase 2: Data Layer
 
@@ -218,7 +218,6 @@ Procedures for recovering SOPS-encrypted secrets (age key), rotating secrets, an
 1. **Rotate platform-level secrets**
    - Tailscale auth key: regenerate in Tailscale admin console.
    - GitHub token: regenerate at github.com/settings/tokens.
-   - Portainer admin password: change via Portainer UI or API.
    - Telegram bot token: regenerate via @BotFather.
 2. **Update SOPS-encrypted files**
    ```bash

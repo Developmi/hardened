@@ -10,6 +10,10 @@ status: active
 
 ## [9.9.0] - 2026-12-28
 
+### Removed
+
+- Portainer is gone from the suite: the `portainer` role, `playbooks/l6/portainer.yml`, `make deploy-portainer`, the `apps/portainer` profile, the manager variables (`inventory/group_vars/all/managers/`, `enable_portainer`, `portainer_*`) and the Tailscale ACL ports that only served it (9000, 9443 and 8000 towards the brain). The nuke playbook no longer has a `portainer` tag. Container visibility moves to the observability stack (see the roadmap). Remove `managers/portainer.sops.yml` and its `.sops.yaml` rule from your private config; leftovers on hosts can be deleted with `make prune-leftovers` (`prune_volumes`, `prune_files`). `make check-no-real-hosts` now also fails if a Portainer reference comes back.
+
 ### Fixed
 
 - `make prune-leftovers` no longer treats an image pinned by digest as a leftover: docker lists it as dangling while a container runs from it, so the run stopped on it. Images are now matched against the image of every container.

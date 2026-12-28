@@ -21,7 +21,7 @@ This master document serves as the Single Source of Truth (SSOT) and consolidate
 ### Technical Scope Validated in this Repository
 
 - Bootstrap and hardening orchestration through root playbooks: `playbooks/site.yml`, `playbooks/l6/engine.yml`, `playbooks/l3/exporters.yml`, `playbooks/ops/nuke.yml`.
-- Security controls implemented across roles: `security`, `crowdsec`, `tailscale_client`, `portainer`, `observability`, `compliance`.
+- Security controls implemented across roles: `security`, `crowdsec`, `tailscale_client`, `observability`, `compliance`.
 - Inventory and role model based on `brain` and `muscle` host groups.
 - Global and per-group behavior configured in `group_vars/all`, `group_vars/brain`, and `group_vars/muscle`.
 - Quality controls defined with `.ansible-lint`, `.yamllint`, and `.pre-commit-config.yaml`.
@@ -97,7 +97,6 @@ Used as a reference for the Tailscale overlay design (identity/tag-based access,
 
 - Overlay-only transport is enforced in non-bootstrap playbooks (`playbooks/l6/engine.yml`, `playbooks/l3/exporters.yml`, `playbooks/ops/nuke.yml`) by asserting `ansible_host` belongs to the management subnet.
 - Identity and policy-based segmentation are implemented via Tailscale tags and ACL automation.
-- Portainer Edge Agent uses a pull model that avoids inbound management ports on managed nodes.
 
 > [!NOTE]
 > Reference: [NIST SP 800-207 (Zero Trust Architecture)](https://csrc.nist.gov/pubs/sp/800/207/final)

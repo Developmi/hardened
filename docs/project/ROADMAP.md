@@ -190,6 +190,7 @@ This project starts at v6.0.0. Prior development history (v1.0.0 - v5.5.0) is ma
 - Compliance reporting outputs (JSON/HTML/PDF).
 - Image provenance/signing pipeline.
 - Managed monitoring operation packs.
+- [ ] **Observability suite as the single container view**: extend Grafana + Loki so every host ships its container logs (json-file stdout/stderr) and a container status dashboard (state, restarts, CPU, memory, per host). It replaces separate container panels (Portainer, Dozzle, Dokploy and similar): fewer applications, licenses, open ports and points of failure, and everything stays reachable only through the tailnet.
 - **Completed**: secrets lifecycle migrated from the transitional `ansible-vault` wrapper to SOPS + age (`community.sops`, `secrets.sops.yml`, `make sops-*`). The wrapper remains enabled only for the Tailscale trio until expiry gate D4 (OPERATIONS_RUNBOOK §7.4).
 - [ ] **Toolchain migration policy**: prefer official upstream projects with OSI-approved licenses only (MIT/Apache/GPL/BSD) and avoid BSL/non-open-core runtime dependencies in control-plane tooling.
 - [ ] Replace wrapper hook `shellcheck-py/shellcheck-py` (MIT wrapper) with official `koalaman/shellcheck` binary workflow (GPL-3.0) managed in reproducible CI/WSL bootstrap.

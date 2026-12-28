@@ -484,11 +484,6 @@ deploy-backups: ## Deploy unified backup engine & stack backups (L6)
 	$(ANSIBLE_RUN) playbooks/l6/backup-stack.yml $(ANSIBLE_FLAGS) --limit brain
 	$(ANSIBLE_RUN) playbooks/l6/backup-engine.yml $(ANSIBLE_FLAGS)
 
-deploy-portainer: ## Deploy optional Portainer runtime (Maintenance / Experimental) [TARGET=muscle]
-	@echo "⚠️  [WARNING] Portainer runtime is in MAINTENANCE / EXPERIMENTAL mode."
-	@echo "⚠️  [NOTICE] Running Portainer exposes the docker.sock attack surface. Operator executes under their own responsibility."
-	$(ANSIBLE_RUN) playbooks/l6/portainer.yml -e enable_portainer=true $(ANSIBLE_FLAGS)
-
 deploy-platform: ## Deploy complete core platform (hardening→engine→monitoring→backups)
 	@echo "=== Full Core Platform Deployment ==="
 	@$(MAKE) deploy-hardening
@@ -618,7 +613,7 @@ test-layer:
 	test-security scan-fs scan-config scan-base scan-image release-ready \
 	sops-init sops-edit sops-encrypt sops-view config-init check-config deploy-apps \
 	deploy-bootstrap deploy-hardening deploy-engine deploy-edge \
-	deploy-monitoring deploy-backups deploy-portainer deploy-platform \
+	deploy-monitoring deploy-backups deploy-platform \
 	run validate verify nuke reboot upgrade \
 	deploy deploy-first check dry-run precommit-run precommit-install \
 	install-collections check-toolchain setup-toolchain deploy-l1 deploy-lockdown \

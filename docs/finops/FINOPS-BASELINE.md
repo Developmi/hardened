@@ -37,7 +37,7 @@ VPS/bare-metal equivalent tiers.
 | L3    | Observability    | VictoriaMetrics, Grafana, Loki, scrape targets, health endpoints, alerting rules.                              | OpenSource                 |
 | L4    | Networking/Edge  | Caddy reverse proxy, TLS certificate management, WAF profiles, Caddy logging.                                  | OpenSource                 |
 | L5    | App Profiles     | YAML profile schema, compose templates, app vars/secrets, backup schedules and retention.                      | OpenSource                 |
-| L6    | Runtime Adapters | Docker Engine, compose rendering/deploy, Portainer BE (optional), runtime-state backups.                       | OpenSource                 |
+| L6    | Runtime Adapters | Docker Engine, compose rendering/deploy, runtime-state backups.                                                | OpenSource                 |
 
 **Trust boundary:** L1–L6 are OpenSource. L0 is private/commercial, never referenced with
 implementation details in this repository. Cost estimates for L1–L6 use VPS-equivalent
@@ -55,7 +55,7 @@ not quotes.
 
 | Node Type  | Role                 | Resources (guideline)            | Est. Monthly Cost (USD) | Notes                                                                                                                     |
 | ---------- | -------------------- | -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **brain**  | Management node      | 4 vCPU, 8 GB RAM, 80 GB SSD      | $20–$40                 | Moderate CPU. Runs Portainer, Grafana, backups, evidence collection. Persistent storage required.                         |
+| **brain**  | Management node      | 4 vCPU, 8 GB RAM, 80 GB SSD      | $20–$40                 | Moderate CPU. Runs Grafana, backups, evidence collection. Persistent storage required.                                    |
 | **muscle** | Compute worker       | 8 vCPU, 16 GB RAM, 160 GB SSD    | $40–$80                 | Higher CPU/RAM for application workloads. Runs Chatwoot, n8n, Twenty CRM, Metabase, etc. Persistent storage for app data. |
 | **local**  | Operator workstation | Variable (1–8 vCPU, 4–16 GB RAM) | $0 (bring-your-own)     | Workstation-grade hardening. No observability, no backups. Tailscale manual auth. Operator-provided hardware.             |
 
@@ -68,7 +68,7 @@ not quotes.
 | L3    | VictoriaMetrics (TSDB storage), Grafana (dashboards), Loki (log storage).     | Storage + RAM       |
 | L4    | Caddy (lightweight, Go-compiled). WAF profiles (minimal overhead).            | Negligible          |
 | L5    | App containers (PostgreSQL, Redis, app runtimes). Backup storage (retention). | CPU + RAM + Storage |
-| L6    | Docker Engine (runtime overhead). Portainer BE (optional, ~256 MB RAM).       | Light               |
+| L6    | Docker Engine (runtime overhead).                                             | Light               |
 
 **Scaling model:** brain nodes scale 1 per platform (or ≥2 for HA). Muscle nodes scale
 horizontally - add more as application workload grows. Local nodes are operator-provided

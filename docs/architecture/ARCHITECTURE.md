@@ -63,7 +63,6 @@ stack/
 │   ├── L6_runtime/                     ← L6
 │   │   ├── general/
 │   │   ├── docker_compose/             ← L6 (engine: Docker Compose)
-│   │   ├── portainer/                  ← L6 (manager, optional)
 │   │   ├── backup/                     ← L6 - consolidated app + runtime backups
 │   │   ├── compose/
 │   │   │   ├── deploy.yml.j2
@@ -93,7 +92,6 @@ stack/
 │   ├── site.yml                        ← L1+L2 (OS baseline + compliance)
 │   ├── l4/edge.yml                     ← L4 (reverse proxy + WAF)
 │   ├── l6/engine.yml                   ← L6 (Docker Engine)
-│   ├── l6/portainer.yml                ← L6 (optional Manager)
 │   ├── l6/backup-stack.yml             ← L6 (runtime backup)
 │   ├── l3/exporters.yml                ← L3 (node_exporter + cadvisor)
 │   ├── l3/stack.yml                    ← L3 (VictoriaMetrics + Grafana + Loki)
@@ -148,7 +146,7 @@ Each layer follows boundary contracts defined in [LAYER_BOUNDARIES.md](LAYER_BOU
 | L3    | Observability          | VictoriaMetrics, Grafana, Loki, scrape targets, alerting.                                     |
 | L4    | Networking / Edge      | Caddy reverse proxy, TLS certs, WAF, ingress routing.                                         |
 | L5    | Application Profiles   | Declarative YAML profile per app under `apps/`. Tested references - operator-managed.         |
-| L6    | Runtime Adapters       | Docker Engine (Compose), Portainer (optional), consolidated backups.                          |
+| L6    | Runtime Adapters       | Docker Engine (Compose), consolidated backups.                                                |
 
 ### Trust Boundaries
 
@@ -191,7 +189,7 @@ Layers MUST NOT reach across trust boundaries:
 | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Firewall backend: ufw vs nftables | Debian 12          | Variable dispatcher: `os_firewall_backend: "{{ 'nftables' if ansible_os_family == 'Debian' and ansible_distribution_major_version == '12' else 'ufw' }}"` - role dispatches via `ansible.builtin.include_tasks: "{{ os_firewall_backend }}_rules.yml"` |
 | CIS minor deltas                  | Debian 12          | Documented in `docs/compliance/NIST/INDEX.md` - Debian CIS benchmarks have minor structural differences from Ubuntu. Tagged `cis,debian-delta`.                                                                                                        |
-| ARM64 image availability          | All                | Every app profile MUST declare `supported_arch`. Playbook validates host arch ∈ profile's `supported_arch` before deploy. All base OS + infra components (Docker, Caddy, CrowdSec, Tailscale, Portainer) are multi-arch verified.                      |
+| ARM64 image availability          | All                | Every app profile MUST declare `supported_arch`. Playbook validates host arch ∈ profile's `supported_arch` before deploy. All base OS + infra components (Docker, Caddy, CrowdSec, Tailscale) are multi-arch verified.                                 |
 | OCI killswitch                    | Ubuntu 22.04 (OCI) | Required for Oracle Cloud nodes only. Detected at `gather_facts` time, dispatched conditionally. Not applicable to Debian or non-OCI targets.                                                                                                          |
 
 ---
@@ -244,14 +242,14 @@ The dispatcher is configured per host class in `group_vars/{brain,muscle}/main.y
 
 | #   | Principle                                                 | Definition                                                                                                                                              | Concrete Example from the Platform                                                                                                                                                                                                                        |
 | --- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Principle 1: Simplicity beats sophistication**          | The simplest solution that meets requirements wins. Over-engineering is the enemy of maintainability.                                                   | Docker Compose as the default Engine. No Kubernetes for single-node deploys. Portainer is optional. Compose NEVER depends on Portainer.                                                                                                                   |
+| 1   | **Principle 1: Simplicity beats sophistication**          | The simplest solution that meets requirements wins. Over-engineering is the enemy of maintainability.                                                   | Docker Compose as the default Engine. No Kubernetes for single-node deploys.                                                                                                                                                                              |
 | 2   | **Principle 2: Recovery beats availability**              | Design for graceful failure and fast recovery, not impossible uptime guarantees.                                                                        | A single consolidated backup role (`roles/L6_runtime/backup/`) with `backup_role_source` dispatch provides independent L5/L6 recovery paths. App data and runtime state can be restored independently.                                                    |
 | 3   | **Principle 3: Automation beats documentation**           | Document by executing. Manual runbooks are code smells - automate first, document second.                                                               | Pre-flight assertions validate secrets and `supported_arch` before deploy. Zero manual validation steps. Compliance evidence is auto-collected to `/srv/evidence/nist/<control>/`.                                                                        |
 | 4   | **Principle 4: Sovereignty beats convenience**            | Keep control of your data and infrastructure. Avoid vendor lock-in that erodes autonomy.                                                                | Variable-driven OS dispatch (`os_firewall_backend`) instead of vendor-specific conditionals. Mandatory AMD64/ARM64 compatibility table prevents architecture lock-in. Tailscale OAuth-only ACL automation - no long-lived API tokens.                     |
 | 5   | **Principle 5: Evidence beats assertion**                 | Every compliance claim must be backed by machine-collected evidence, not human statements.                                                              | NIST 800-53 controls trace to Ansible task tags → evidence files at `/srv/evidence/nist/<control>/`. `compliance.yml` playbook auto-collects evidence. `compliance/evidence/EVIDENCE_MODEL.md` documents the chain.                                       |
 | 6   | **Principle 6: Boring technology beats novel technology** | Prefer proven, widely-adopted tools. Novelty adds risk, not value.                                                                                      | Ansible (agentless, YAML, 10+ years). Docker Compose (every operator knows it). PostgreSQL (proven, mature). Caddy (simpler than nginx for reverse proxy). No custom DSLs, no framework lock-in.                                                          |
 | 7   | **Principle 7: One operator, one runbook, 03:00**         | A single tired operator at 3 AM must understand and fix any issue with ONE document.                                                                    | Six-layer variable hierarchy makes overrides discoverable by path alone. Tag conventions separate functional, compliance, and layer concerns. Layer boundaries are explicit - an app profile never reaches into host config.                              |
-| 8   | **Principle 8: Layers don't reach across boundaries**     | Each layer promises a contract. It never bypasses the layer below or above it.                                                                          | L5 (app profiles) defines `what` to run; L6 (runtime) defines `how`. Profile schema contains zero Compose-specific directives. Engine (Compose) and Manager (Portainer) are independent axes - removing Portainer doesn't break Compose stacks.           |
+| 8   | **Principle 8: Layers don't reach across boundaries**     | Each layer promises a contract. It never bypasses the layer below or above it.                                                                          | L5 (app profiles) defines `what` to run; L6 (runtime) defines `how`. Profile schema contains zero Compose-specific directives.                                                                                                                            |
 | 9   | **Principle 9: Open core, not open-washing**              | L1–L6 are genuinely OpenSource. L0 (provisioning, cloud) is private infrastructure - clearly documented as out of scope, never teased as "coming soon." | L0 documented as "Commercial Infra (IaC) - outside OpenSource scope, reference only." `apps/fastapi/` marked "community-provided" with explicit user config requirements. No hidden enterprise tiers.                                                     |
 | 10  | **Principle 10: Reversibility over optimization**         | Every decision must be reversible without a rewrite. Prefer loose coupling over tight integration.                                                      | Profile schema abstracts runtime: same profile works for Compose today, Swarm/K3s tomorrow. Variable dispatchers (`os_firewall_backend`) let roles switch backends without refactoring. ADR-07 guarantees Manager can be removed without breaking Engine. |
 
@@ -263,15 +261,15 @@ Each layer follows boundary contracts defined in [LAYER_BOUNDARIES.md](LAYER_BOU
 
 ### Trust Levels per Layer
 
-| Layer | Trust Level           | Rationale                                                                                                        |
-| ----- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| L0    | **Private**           | Cloud credentials, Terraform state. Not in OpenSource repo.                                                      |
-| L1    | **System**            | Package manager runs as root. Trusted to configure base OS.                                                      |
-| L2    | **Security-critical** | Firewall, SSH, CrowdSec - compromise here compromises everything above. Highest OpenSource trust level.          |
-| L3    | **Monitoring**        | Read-only access to metrics/logs. Write access limited to monitoring stack config.                               |
-| L4    | **Edge**              | Exposed to public internet via Caddy. WAF is the first line of defense. Cert management is sensitive.            |
-| L5    | **Application**       | Runs application code. Database credentials. Operator-managed - suite does not deploy applications.              |
-| L6    | **Runtime**           | Docker socket access (privileged). Controls all containers. Manager (Portainer) further extends control surface. |
+| Layer | Trust Level           | Rationale                                                                                               |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------------- |
+| L0    | **Private**           | Cloud credentials, Terraform state. Not in OpenSource repo.                                             |
+| L1    | **System**            | Package manager runs as root. Trusted to configure base OS.                                             |
+| L2    | **Security-critical** | Firewall, SSH, CrowdSec - compromise here compromises everything above. Highest OpenSource trust level. |
+| L3    | **Monitoring**        | Read-only access to metrics/logs. Write access limited to monitoring stack config.                      |
+| L4    | **Edge**              | Exposed to public internet via Caddy. WAF is the first line of defense. Cert management is sensitive.   |
+| L5    | **Application**       | Runs application code. Database credentials. Operator-managed - suite does not deploy applications.     |
+| L6    | **Runtime**           | Docker socket access (privileged). Controls all containers.                                             |
 
 ### Data Flow
 
@@ -283,7 +281,7 @@ Operator (CLI) → Make targets → Ansible Control Node
   │
   ├── playbooks/l4/edge.yml → L4 (Caddy reverse proxy + WAF)
   │
-  ├── playbooks/l6/engine.yml → L6 Engine (docker) → L6 Manager (playbooks/l6/portainer.yml, optional)
+  ├── playbooks/l6/engine.yml → L6 Engine (docker)
   │
   └── playbooks/l3/exporters.yml + playbooks/l3/stack.yml → L3 (observability roles + scrape targets)
        │
@@ -296,9 +294,8 @@ Target Host: /srv/evidence/nist/<control>/
 1. **L0 is OUT OF SCOPE** - referenced only as an external dependency. Implementation details (OpenTofu configs, cloud credentials) never appear in the OpenSource repo.
 2. **L1 is the bottom of the OpenSource surface** - layers L2–L6 depend on L1 being applied first.
 3. **`roles/L6_runtime/backup/` - consolidated backup role** - previously separate `roles/backup` (L5) and `roles/stack_backup` (L6) roles were consolidated into a single role with `backup_role_source` dispatch per ADR-09.
-4. **Engine (Compose) and Manager (Portainer) are independent axes** - removing Portainer does not affect Compose stacks.
-5. **Profile schema (L5) contains zero Compose-specific directives** - the same profile works across runtimes (Compose, Swarm, K3s).
-6. **Operator-managed applications** - L5 profiles under `apps/` are tested references. The suite does not deploy applications; it prepares the infrastructure for the operator's workloads.
+4. **Profile schema (L5) contains zero Compose-specific directives** - the same profile works across runtimes (Compose, Swarm, K3s).
+5. **Operator-managed applications** - L5 profiles under `apps/` are tested references. The suite does not deploy applications; it prepares the infrastructure for the operator's workloads.
 
 ---
 
@@ -311,7 +308,6 @@ Target Host: /srv/evidence/nist/<control>/
 | **OS - Debian 12**             | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
 | **OS - Ubuntu 22.04**          | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
 | **Docker Engine**              | ✅ Supported | ✅ Supported   | Same version on both architectures; `docker.com` apt repo is multi-arch                         |
-| **Portainer BE**               | ✅ Supported | ✅ Supported   | Official multi-arch Docker image                                                                |
 | **Caddy**                      | ✅ Supported | ✅ Supported   | Official binary is multi-arch (Go-compiled)                                                     |
 | **CrowdSec**                   | ✅ Supported | ✅ Supported   | apt repo provides multi-arch packages                                                           |
 | **Tailscale**                  | ✅ Supported | ✅ Supported   | Official binary is multi-arch                                                                   |
@@ -341,24 +337,24 @@ Target Host: /srv/evidence/nist/<control>/
 
 ### Capability Matrix
 
-| Capability            | `brain`                                                                                                           | `muscle`                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Backups**           | ✅ Enabled - app data (L5) + runtime state (L6)                                                                   | ✅ Enabled - app data (L5) + runtime state (L6)                                        |
-| **Observability**     | ✅ Full stack (VictoriaMetrics, Grafana, Loki)                                                                    | ✅ Full stack (VictoriaMetrics, Grafana, Loki)                                         |
-| **Hardening Profile** | Server-grade (`hardening_profile: server`)                                                                        | Server-grade (`hardening_profile: server`)                                             |
-| **Resource Profile**  | Management node - moderate CPU, persistent storage for backups + evidence                                         | Compute worker - higher CPU/RAM for application workloads, persistent storage for data |
-| **Failure Domain**    | Single point of failure for management (Portainer, Grafana, monitoring). Redundancy via multiple brains possible. | Stateless apps - any muscle node can be replaced.                                      |
-| **CrowdSec**          | ✅ Installed (collaborative IPS)                                                                                  | ✅ Installed (collaborative IPS)                                                       |
-| **Tailscale Auth**    | Automated (`--authkey`)                                                                                           | Automated (`--authkey`)                                                                |
-| **Firewall Policy**   | Default deny (`policy drop`, nftables)                                                                            | Default deny (`policy drop`, nftables)                                                 |
-| **Fail2ban Bantime**  | 1 hour                                                                                                            | 1 hour                                                                                 |
+| Capability            | `brain`                                                                                                | `muscle`                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| **Backups**           | ✅ Enabled - app data (L5) + runtime state (L6)                                                        | ✅ Enabled - app data (L5) + runtime state (L6)                                        |
+| **Observability**     | ✅ Full stack (VictoriaMetrics, Grafana, Loki)                                                         | ✅ Full stack (VictoriaMetrics, Grafana, Loki)                                         |
+| **Hardening Profile** | Server-grade (`hardening_profile: server`)                                                             | Server-grade (`hardening_profile: server`)                                             |
+| **Resource Profile**  | Management node - moderate CPU, persistent storage for backups + evidence                              | Compute worker - higher CPU/RAM for application workloads, persistent storage for data |
+| **Failure Domain**    | Single point of failure for management (Grafana, monitoring). Redundancy via multiple brains possible. | Stateless apps - any muscle node can be replaced.                                      |
+| **CrowdSec**          | ✅ Installed (collaborative IPS)                                                                       | ✅ Installed (collaborative IPS)                                                       |
+| **Tailscale Auth**    | Automated (`--authkey`)                                                                                | Automated (`--authkey`)                                                                |
+| **Firewall Policy**   | Default deny (`policy drop`, nftables)                                                                 | Default deny (`policy drop`, nftables)                                                 |
+| **Fail2ban Bantime**  | 1 hour                                                                                                 | 1 hour                                                                                 |
 
 ### Allowed Roles per Class
 
-| Host Class | Allowed Roles                                                                                                                                                                                                                                                                                                                 | Typical Count                 |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| **brain**  | `L1_os_baseline/general`, `L2_compliance/general/tasks/security`, `L2_compliance/general` (user_hardening, tailscale), `L2_compliance/nist_800_53` (CrowdSec, compliance), `L3_observability/general`, `L4_networking/caddy`, `L6_runtime/docker_compose`, `L6_runtime/portainer` (optional), `L6_runtime/backup`             | 1 per platform (or ≥2 for HA) |
-| **muscle** | `L1_os_baseline/general`, `L2_compliance/general/tasks/security`, `L2_compliance/general` (user_hardening, tailscale), `L2_compliance/nist_800_53` (CrowdSec, compliance), `L3_observability/general`, `L4_networking/caddy`, `L6_runtime/docker_compose`, `L6_runtime/portainer` (optional, Edge Agent), `L6_runtime/backup` | N (scale horizontally)        |
+| Host Class | Allowed Roles                                                                                                                                                                                                                                                                                         | Typical Count                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| **brain**  | `L1_os_baseline/general`, `L2_compliance/general/tasks/security`, `L2_compliance/general` (user_hardening, tailscale), `L2_compliance/nist_800_53` (CrowdSec, compliance), `L3_observability/general`, `L4_networking/caddy`, `L6_runtime/docker_compose`, `L6_runtime/backup`                        | 1 per platform (or ≥2 for HA) |
+| **muscle** | `L1_os_baseline/general`, `L2_compliance/general/tasks/security`, `L2_compliance/general` (user_hardening, tailscale), `L2_compliance/nist_800_53` (CrowdSec, compliance), `L3_observability/general`, `L4_networking/caddy`, `L6_runtime/docker_compose` (optional, Edge Agent), `L6_runtime/backup` | N (scale horizontally)        |
 
 > **Note on Workstation Devices**: Operator and developer endpoints are external client nodes connecting via Tailscale; they are not provisioned or managed through Ansible host classes. See [DEVELOPER_WORKSTATION_GUIDE.md](../security/DEVELOPER_WORKSTATION_GUIDE.md).
 
@@ -377,7 +373,7 @@ This repository is engineered under the **"Boring is Better"** philosophy: provi
 
 | Host Class   | Hardware Profile                        | Recommended Count  | Architectural Role & Workload Distribution                                                                                                             |
 | :----------- | :-------------------------------------- | :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`brain`**  | **High-Spec** (8–16 vCPU, 32–64 GB RAM) | **1 – 3 nodes**    | Centralized control plane: VictoriaMetrics, Loki, Grafana, Portainer. 3 nodes provide active quorum for HA.                                            |
+| **`brain`**  | **High-Spec** (8–16 vCPU, 32–64 GB RAM) | **1 – 3 nodes**    | Centralized control plane: VictoriaMetrics, Loki, Grafana. 3 nodes provide active quorum for HA.                                                       |
 | **`brain`**  | **Low-Spec** (2–4 vCPU, 4–8 GB RAM)     | **3 – 5 nodes**    | Role-partitioned control plane: dedicated nodes for Ingress/VPN, metrics ingestion, log indexing (Loki), and management across low-cost VPS instances. |
 | **`muscle`** | **Any compute tier**                    | **1 – 50 nodes**   | Standard push-based Ansible sweet spot. Full parallel execution with low drift and minimal latency.                                                    |
 | **`muscle`** | **Any compute tier**                    | **50 – 100 nodes** | Upper operational ceiling for push-based Ansible. Deployments should target specific nodes or tags (`--limit muscle-X`).                               |

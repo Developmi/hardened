@@ -15,3 +15,11 @@ case "$nuke" in
     *"[]"*) echo "ok: the nuke guard has no built-in protected hosts" ;;
     *) echo "FAIL: the nuke guard must start with an empty protected list (hosts are protected in the inventory)"; exit 1 ;;
 esac
+# Removed feature: Portainer is not part of the suite (container visibility comes from the observability stack).
+pt="$(git -C "$ROOT" grep -il 'portainer' -- inventory roles playbooks apps _shared Makefile scripts .github config-template .ansible-lint .gitignore molecule tests ':!tests/no-real-hosts/run.sh')"
+if [ -n "$pt" ]; then
+    echo "FAIL: Portainer was removed but is still referenced:"
+    echo "$pt"
+    exit 1
+fi
+echo "ok: no Portainer reference in code, inventory, apps or CI"

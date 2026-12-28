@@ -20,7 +20,7 @@ _(Source: ARCHITECTURE.md §7)_
 
 You need to understand what each class does before assigning one.
 
-**Capability summary** - `brain` nodes are management (Portainer, Grafana, backups; reached only through Tailscale, no edge proxy); `muscle` nodes run application workloads. For the full capability matrix (backups, observability, CrowdSec, Tailscale auth, nftables policy, fail2ban bantime, etc.), see [ARCHITECTURE.md §7 - Capability Matrix](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
+**Capability summary** - `brain` nodes are management (Grafana, backups; reached only through Tailscale, no edge proxy); `muscle` nodes run application workloads. For the full capability matrix (backups, observability, CrowdSec, Tailscale auth, nftables policy, fail2ban bantime, etc.), see [ARCHITECTURE.md §7 - Capability Matrix](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
 
 **Role summary** - `brain` and `muscle` get the full L1-L6 role stack (with brain-only management roles). For the complete per-class allowed-roles table, see [ARCHITECTURE.md §7 - Allowed Roles per Class](../architecture/ARCHITECTURE.md#7-host-classes-brain-muscle).
 
@@ -102,9 +102,9 @@ Migrating a host between classes (`brain` ↔ `muscle`) requires careful reconfi
      --flat
    ```
 
-2. **Reassign group in inventory** - move the host from the `brain` group to the `muscle` group in `inventory/hosts.ini`. If the host is the _only_ brain, you must first designate another node as brain or accept that management services (Portainer, Grafana) will go down.
+2. **Reassign group in inventory** - move the host from the `brain` group to the `muscle` group in `inventory/hosts.ini`. If the host is the _only_ brain, you must first designate another node as brain or accept that management services (Grafana) will go down.
 
-3. **Review role differences** - `muscle` excludes management-only roles. Verify your playbooks do not assign brain-only roles (e.g., `portainer` as primary server) to this host.
+3. **Review role differences** - `muscle` excludes management-only roles. Verify your playbooks do not assign brain-only roles (e.g., the observability stack) to this host.
 
 4. **Dry-run the migration**
 
@@ -191,12 +191,12 @@ hardening_profile: server
 
 ### Role removed but service still running
 
-**Symptom:** After brain→muscle migration, Portainer or Grafana is still running on the muscle node.
+**Symptom:** After brain→muscle migration or Grafana is still running on the muscle node.
 
 **Fix:** Ansible roles are additive by default - they do not automatically stop services when a role is removed from a host. Manually stop and disable:
 
 ```bash
-uv run ansible <hostname> -m systemd -a "name=portainer state=stopped enabled=no" --become
+
 ```
 
 ## Cross-References

@@ -46,7 +46,6 @@ updates:
       - "/apps/openlit"
       - "/apps/openwebui"
       - "/apps/plane"
-      - "/apps/portainer"
       - "/apps/postgresql"
       - "/apps/twenty-crm"
       - "/apps/uptime-kuma"

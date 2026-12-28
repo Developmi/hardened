@@ -183,7 +183,6 @@ validate_playbooks() {
         playbooks/l6/backup-engine.yml \
         playbooks/l6/backup-stack.yml \
         playbooks/l6/engine.yml \
-        playbooks/l6/portainer.yml \
         playbooks/ops/bootstrap.yml \
         playbooks/ops/nuke.yml \
         playbooks/ops/validate.yml; do

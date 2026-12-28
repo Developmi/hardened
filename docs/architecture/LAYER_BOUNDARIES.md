@@ -271,7 +271,7 @@ L3 is deployed across `brain` and `muscle` host classes.
 - MUST NOT configure firewall rules. That is L2.
 - MUST NOT modify SSH configuration. That is L2.
 - MUST NOT touch application data or databases. That is L5.
-- MUST NOT configure Docker or Portainer. That is L6.
+- MUST NOT configure Docker. That is L6.
 - MUST NOT expose metrics endpoints to the public internet (L4 routes them internally).
 - MUST NOT store secrets or credentials in dashboards (use Grafana environment variables from SOPS).
 
@@ -285,7 +285,7 @@ L3 is deployed across `brain` and `muscle` host classes.
 
 - **L4 (Networking)** - health check endpoints for Caddy upstream services.
 - **L5 (Application Profiles)** - monitoring of app health (`monitoring.health_endpoint`), backup job status, DB metrics.
-- **L6 (Runtime)** - Docker container metrics (CPU, RAM, restart count), Portainer health.
+- **L6 (Runtime)** - Docker container metrics (CPU, RAM, restart count) health.
 
 ### Trust Level
 
@@ -467,24 +467,19 @@ that operators rely on when running applications.
 ## Layer L6 - Runtime Adapters
 
 **Tag**: `l6-runtime`
-**Directories**: `roles/L6_runtime/general/`, `roles/L6_runtime/docker_compose/`, `roles/L6_runtime/portainer/`, `roles/L6_runtime/backup/`
-**Playbooks**: `playbooks/l6/engine.yml`, `playbooks/l6/portainer.yml`, `playbooks/l6/backup-stack.yml`, `playbooks/l6/backup-appdata.yml`, `playbooks/l6/backup-timers.yml`
+**Directories**: `roles/L6_runtime/general/`, `roles/L6_runtime/docker_compose/`, `roles/L6_runtime/backup/`
+**Playbooks**: `playbooks/l6/engine.yml`, `playbooks/l6/backup-stack.yml`, `playbooks/l6/backup-appdata.yml`, `playbooks/l6/backup-timers.yml`
 
 ### Responsibility
 
 L6 defines **how** to run - it is the execution layer. It owns: Docker Engine
 installation and configuration (`roles/L6_runtime/docker_compose/`), compose rendering and deploy
-(`roles/L6_runtime/compose/deploy.yml.j2`), Portainer BE as an optional Manager
-(`roles/L6_runtime/portainer/`), and runtime-state backups
+(`roles/L6_runtime/compose/deploy.yml.j2`) and runtime-state backups
 (`roles/L6_runtime/backup/`). Future adapters: Swarm (`roles/L6_runtime/swarm/`), K3s
 (`roles/L6_runtime/k3s/`).
 
-The Engine (Compose default, Swarm/K3s future) and Manager (none or Portainer
-BE) are **independent axes**. Compose MUST NEVER depend on Portainer. A
-deployment without Portainer is valid and functional.
-
-L6 also owns `roles/L6_runtime/backup/` - which protects both runtime state (Portainer
-configs, compose state, manager metadata) and application data (DB dumps, app configs).
+L6 also owns `roles/L6_runtime/backup/` - which protects both runtime state
+(compose state, runtime metadata) and application data (DB dumps, app configs).
 The former `roles/backup` (L5) and `roles/stack_backup` (L6) were consolidated into a single
 role with `backup_role_source` dispatch per ADR-09.
 
@@ -492,10 +487,9 @@ role with `backup_role_source` dispatch per ADR-09.
 
 1. **Docker Engine is running** - installed from `docker.com` apt repo, configured with daemon options from group vars, Docker Compose plugin available.
 2. **Compose stacks are deployed** - L5 profiles are rendered via `roles/L6_runtime/compose/deploy.yml.j2` into `docker-compose.yml` + `.env` files at `/srv/app/<name>/`. Containers are running and healthy.
-3. **Portainer is optional and independent** - if `enable_portainer: true`, Portainer BE is deployed as a Compose stack. Portainer manages stacks via the Docker socket but removing Portainer does NOT stop or remove any Compose stack.
-4. **Runtime state is backed up** - `roles/L6_runtime/backup/` protects Portainer configs, compose project state, and Docker runtime metadata via `backup_role_source` dispatch.
-5. **Future runtimes are abstracted** - the `roles/L6_runtime/` directory structure defines adapter slots for Swarm and K3s. Same L5 profile schema, different rendering logic.
-6. **Docker socket is protected** - access restricted to the `docker` group. No unauthenticated access to the Docker API.
+3. **Runtime state is backed up** - `roles/L6_runtime/backup/` protects compose project state, and Docker runtime metadata via `backup_role_source` dispatch.
+4. **Future runtimes are abstracted** - the `roles/L6_runtime/` directory structure defines adapter slots for Swarm and K3s. Same L5 profile schema, different rendering logic.
+5. **Docker socket is protected** - access restricted to the `docker` group. No unauthenticated access to the Docker API.
 
 ### Forbids
 
@@ -505,7 +499,6 @@ role with `backup_role_source` dispatch per ADR-09.
 - MUST NOT configure monitoring targets. That is L3 (though it may expose container metrics for L3 to scrape).
 - MUST NOT configure Caddy ingress. That is L4.
 - MUST NOT hardcode profile-specific logic in runtime adapters. The adapter reads the profile schema; it does not contain per-app conditionals.
-- MUST NOT allow Compose to depend on Portainer. The Engine-Manager decoupling is non-negotiable (ADR-07).
 
 ### Depends On
 
@@ -517,7 +510,7 @@ role with `backup_role_source` dispatch per ADR-09.
 ### Provides To
 
 - **L4 (Networking)** - Docker network and service DNS for Caddy upstream routing.
-- **L3 (Observability)** - Docker container metrics (CPU, RAM, restart count), Portainer health, backup job status.
+- **L3 (Observability)** - Docker container metrics (CPU, RAM, restart count) health, backup job status.
 
 ### Trust Level
 
@@ -526,8 +519,7 @@ compromised L6 means:
 
 - Attacker can start, stop, or modify any container (including Caddy/L4 and Grafana/L3)
 - Docker socket exposed = host root compromise (container escape via privileged mode or volume mounts)
-- Portainer compromised = UI-based control over all stacks
-- `roles/L6_runtime/backup/` data leaked = runtime configs and Portainer metadata exposed
+- `roles/L6_runtime/backup/` data leaked = runtime configs exposed
 
 L6 is the most privileged OpenSource layer after L2. Docker socket access
 implies the ability to bypass L2 firewall (by launching containers with
@@ -541,25 +533,23 @@ monitoring (by stopping monitoring containers).
 | Docker Engine not running or unreachable | No containers can be deployed or managed. All `docker compose` commands fail.                         | `systemctl status docker`. L3 alert: Docker daemon down. `apps.yml` fails at L6 step.                                         |
 | Docker socket exposed without auth       | Attacker with network access controls all containers. Host root compromise possible.                  | Audit: check `docker.service` socket binding (`unix:///var/run/docker.sock` only, no TCP). L2 firewall blocks port 2375/2376. |
 | Compose stack fails to deploy            | App not running. `docker compose up` exits non-zero.                                                  | `apps.yml` fails. L3 health check shows app container missing. Caddy returns 502.                                             |
-| Portainer removed and stacks break       | Violation of ADR-07. Compose stacks are coupled to Portainer.                                         | Integration test: remove Portainer container, verify `docker compose ls` shows all stacks still active.                       |
-| `backup` not running                     | Runtime state not backed up. Portainer configs lost on disk failure.                                  | L3 alert: `backup` job exit code ≠ 0. Backup age exceeds schedule interval.                                                   |
+| `backup` not running                     | Runtime state not backed up. Runtime configs lost on disk failure.                                    | L3 alert: `backup` job exit code ≠ 0. Backup age exceeds schedule interval.                                                   |
 | `backup` touches app data                | Boundary violation: L6 accessing L5 data. Backups are incomplete (runtime state mixed with app data). | Audit: `roles/L6_runtime/backup/` tasks must not reference `/srv/app/<name>/` or app database paths.                          |
-| Compose depends on Portainer for deploy  | Portainer becomes required. Engine-Manager decoupling violated. Can't deploy without Portainer.       | CI test: deploy an app profile with `enable_portainer: false`. Must succeed.                                                  |
 | Adapter uses per-app conditionals        | `deploy.yml.j2` contains `if app == "chatwoot"`. Runtime adapter is not agnostic.                     | Code review: `roles/L6_runtime/compose/deploy.yml.j2` must contain zero app names.                                            |
 
 ---
 
 ## Contract Breach Summary
 
-| Layer  | Catastrophic Failure                                   | Blast Radius                                                                                                        |
-| ------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| **L0** | Host unreachable or misprovisioned                     | ALL layers fail. Platform offline.                                                                                  |
-| **L1** | Package manager broken, OS misdetected                 | L2 cannot install security tools, L4 TLS fails (time skew), L6 cannot install Docker.                               |
-| **L2** | Firewall down, SSH wide open, CrowdSec disabled        | Complete host compromise. Every layer above is accessible to attackers.                                             |
-| **L3** | Monitoring silent                                      | Incidents undetected. Operators learn of outages from users. Post-incident forensics impossible.                    |
-| **L4** | Caddy down, TLS expired, WAF bypassed                  | All apps unreachable. MITM possible. Web attacks reach applications unfiltered.                                     |
-| **L5** | Profile invalid, secrets missing, backup silent        | Reference profiles unusable. Operator cannot deploy applications safely.                                            |
-| **L6** | Docker down, socket exposed, Compose-Portainer coupled | Containers cannot run. If socket exposed: host root compromise. If coupled: Portainer becomes mandatory dependency. |
+| Layer  | Catastrophic Failure                            | Blast Radius                                                                                     |
+| ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **L0** | Host unreachable or misprovisioned              | ALL layers fail. Platform offline.                                                               |
+| **L1** | Package manager broken, OS misdetected          | L2 cannot install security tools, L4 TLS fails (time skew), L6 cannot install Docker.            |
+| **L2** | Firewall down, SSH wide open, CrowdSec disabled | Complete host compromise. Every layer above is accessible to attackers.                          |
+| **L3** | Monitoring silent                               | Incidents undetected. Operators learn of outages from users. Post-incident forensics impossible. |
+| **L4** | Caddy down, TLS expired, WAF bypassed           | All apps unreachable. MITM possible. Web attacks reach applications unfiltered.                  |
+| **L5** | Profile invalid, secrets missing, backup silent | Reference profiles unusable. Operator cannot deploy applications safely.                         |
+| **L6** | Docker down, socket exposed                     | Containers cannot run. If socket exposed: host root compromise.                                  |
 
 ### Recovery Priority
 

@@ -108,7 +108,6 @@ Container management, runtime backup, and monitoring stack.
 
 | Role                       | Purpose                                                               | Key Variables                                       |
 | -------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
-| `L6_runtime/portainer`     | Portainer CE container management UI, agent deployment                | `enable_portainer`                                  |
 | `L6_runtime/backup`        | Restic-based backup of Docker volumes and stack configs to R2         | `stack_restic_repo`, `r2_stack_bucket`              |
 | `L3_observability/general` | Prometheus exporters (node_exporter, cadvisor), VictoriaMetrics stack | `enable_observability`, `vm_url`, `scrape_interval` |
 
@@ -137,7 +136,6 @@ playbooks/
 ├── l5/                                     # (no standalone playbooks - apps deployed via L6 runtime)
 ├── l6/
 │   ├── engine.yml                          # Docker Engine + Compose plugin
-│   ├── portainer.yml                       # Portainer CE (optional manager)
 │   ├── backup-stack.yml                    # Runtime state backup (Restic → R2)
 │   ├── backup-appdata.yml                  # L5 application data backup (DB dumps + Restic)
 │   ├── backup-timers.yml                   # systemd timer/service units for backup scheduling
@@ -159,7 +157,7 @@ All playbooks support Ansible tag filtering:
 | `l3-observability` | Observability stack (exporters + monitoring) |
 | `l4-networking`    | Reverse proxy, WAF, ingress                  |
 | `l5-app-profiles`  | Application deployment                       |
-| `l6-runtime`       | Docker, Portainer, backup, observability     |
+| `l6-runtime`       | Docker, backup, observability                |
 | `compliance`       | Evidence collection only                     |
 | `backup`           | Backup operations                            |
 
@@ -267,36 +265,35 @@ The Makefile is the primary operational interface. All targets run through the `
 
 #### Deploy
 
-| Target                              | Description                                                       | Playbook                                                          |
-| ----------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `deploy-hardening` (`deploy`)       | Full L1+L2 hardening                                              | `playbooks/site.yml`                                              |
-| `deploy-l1`                         | L1 OS baseline only                                               | `playbooks/l1/baseline.yml`                                       |
-| `deploy-first` (`deploy-bootstrap`) | First-deploy bootstrap mode (auto-detects controller_ip)          | `playbooks/site.yml -e bootstrap_mode=true`                       |
-| `deploy-lockdown`                   | Post-bootstrap SSH lockdown                                       | `playbooks/l2/lockdown.yml`                                       |
-| `deploy-compliance`                 | Collect NIST 800-53 compliance evidence                           | `playbooks/l2/compliance.yml`                                     |
-| `reconnect-tailscale`               | Tailscale mesh recovery                                           | `playbooks/l2/tailscale-recover.yml`                              |
-| `deploy-exporters`                  | Deploy node_exporter + cadvisor                                   | `playbooks/l3/exporters.yml`                                      |
-| `deploy-monitoring-stack`           | Deploy VictoriaMetrics + Loki + Grafana (brain)                   | `playbooks/l3/stack.yml`                                          |
-| `deploy-monitoring`                 | Full L3: exporters + monitoring stack                             | `deploy-exporters` + `deploy-monitoring-stack`                    |
-| `deploy-edge`                       | Deploy edge proxy (requires BACKEND=, TARGET=)                    | `playbooks/l4/edge.yml`                                           |
-| `deploy-engine`                     | Deploy Docker Engine                                              | `playbooks/l6/engine.yml`                                         |
-| `deploy-portainer`                  | Deploy Portainer                                                  | `playbooks/l6/portainer.yml`                                      |
-| `deploy-backup-stack`               | Deploy Restic stack backup (brain only)                           | `playbooks/l6/backup-stack.yml`                                   |
-| `deploy-backup-engine`              | Deploy the unified backup engine (all backup hosts)               | `playbooks/l6/backup-engine.yml`                                  |
-| `deploy-backups`                    | All backup layers (umbrella: stack → engine)                      | umbrella target                                                   |
-| `run`                               | Generic runner (`PLAYBOOK=`, `TAGS=`, `SKIP_TAGS=`, `CHECK=1`)    | variable                                                          |
-| `nuke`                              | Destructive teardown (requires CONFIRM=)                          | `playbooks/ops/nuke.yml`                                          |
-| `deploy-platform`                   | Complete platform (hardening→engine→monitoring→portainer→backups) | meta-target (L4 edge excluded)                                    |
-| `provision-host`                    | Provision fresh host (inventory identity)                         | `playbooks/ops/bootstrap.yml`                                     |
-| `audit-full`                        | Full validation audit (L1 + L2, read-only)                        | `playbooks/ops/validate.yml` + `playbooks/l2/validate.yml`        |
-| `validate-l1`                       | Audit L1 OS baseline (read-only)                                  | `playbooks/ops/validate.yml --tags l1-os-baseline`                |
-| `validate-l2`                       | Audit L2 hardening and integrity (read-only)                      | `playbooks/l2/validate.yml`                                       |
-| `backup-now`                        | Trigger immediate stack backup on brain                           | `playbooks/l6/backup-stack.yml --tags stack_backup --limit brain` |
-| `gate-lockdown`                     | Pre-flight checks before disabling root SSH                       | meta-target                                                       |
-| `verify-lockdown`                   | 3-stage lockdown verification (ping + whoami + lockout)           | meta-target                                                       |
-| `monitor-crowdsec`                  | Run local CrowdSec monitor script                                 | `scripts/monitor-crowdsec.sh`                                     |
-| `test`                              | Run the whole Molecule suite                                      | `molecule test --all`                                             |
-| `test-layer`                        | Run a specific Molecule layer (`LAYER=<name>`)                    | `molecule test -s <layer>`                                        |
+| Target                              | Description                                                    | Playbook                                                          |
+| ----------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `deploy-hardening` (`deploy`)       | Full L1+L2 hardening                                           | `playbooks/site.yml`                                              |
+| `deploy-l1`                         | L1 OS baseline only                                            | `playbooks/l1/baseline.yml`                                       |
+| `deploy-first` (`deploy-bootstrap`) | First-deploy bootstrap mode (auto-detects controller_ip)       | `playbooks/site.yml -e bootstrap_mode=true`                       |
+| `deploy-lockdown`                   | Post-bootstrap SSH lockdown                                    | `playbooks/l2/lockdown.yml`                                       |
+| `deploy-compliance`                 | Collect NIST 800-53 compliance evidence                        | `playbooks/l2/compliance.yml`                                     |
+| `reconnect-tailscale`               | Tailscale mesh recovery                                        | `playbooks/l2/tailscale-recover.yml`                              |
+| `deploy-exporters`                  | Deploy node_exporter + cadvisor                                | `playbooks/l3/exporters.yml`                                      |
+| `deploy-monitoring-stack`           | Deploy VictoriaMetrics + Loki + Grafana (brain)                | `playbooks/l3/stack.yml`                                          |
+| `deploy-monitoring`                 | Full L3: exporters + monitoring stack                          | `deploy-exporters` + `deploy-monitoring-stack`                    |
+| `deploy-edge`                       | Deploy edge proxy (requires BACKEND=, TARGET=)                 | `playbooks/l4/edge.yml`                                           |
+| `deploy-engine`                     | Deploy Docker Engine                                           | `playbooks/l6/engine.yml`                                         |
+| `deploy-backup-stack`               | Deploy Restic stack backup (brain only)                        | `playbooks/l6/backup-stack.yml`                                   |
+| `deploy-backup-engine`              | Deploy the unified backup engine (all backup hosts)            | `playbooks/l6/backup-engine.yml`                                  |
+| `deploy-backups`                    | All backup layers (umbrella: stack → engine)                   | umbrella target                                                   |
+| `run`                               | Generic runner (`PLAYBOOK=`, `TAGS=`, `SKIP_TAGS=`, `CHECK=1`) | variable                                                          |
+| `nuke`                              | Destructive teardown (requires CONFIRM=)                       | `playbooks/ops/nuke.yml`                                          |
+| `deploy-platform`                   | Complete platform (hardening→engine→monitoring→backups)        | meta-target (L4 edge excluded)                                    |
+| `provision-host`                    | Provision fresh host (inventory identity)                      | `playbooks/ops/bootstrap.yml`                                     |
+| `audit-full`                        | Full validation audit (L1 + L2, read-only)                     | `playbooks/ops/validate.yml` + `playbooks/l2/validate.yml`        |
+| `validate-l1`                       | Audit L1 OS baseline (read-only)                               | `playbooks/ops/validate.yml --tags l1-os-baseline`                |
+| `validate-l2`                       | Audit L2 hardening and integrity (read-only)                   | `playbooks/l2/validate.yml`                                       |
+| `backup-now`                        | Trigger immediate stack backup on brain                        | `playbooks/l6/backup-stack.yml --tags stack_backup --limit brain` |
+| `gate-lockdown`                     | Pre-flight checks before disabling root SSH                    | meta-target                                                       |
+| `verify-lockdown`                   | 3-stage lockdown verification (ping + whoami + lockout)        | meta-target                                                       |
+| `monitor-crowdsec`                  | Run local CrowdSec monitor script                              | `scripts/monitor-crowdsec.sh`                                     |
+| `test`                              | Run the whole Molecule suite                                   | `molecule test --all`                                             |
+| `test-layer`                        | Run a specific Molecule layer (`LAYER=<name>`)                 | `molecule test -s <layer>`                                        |
 
 > **Compatibility aliases kept in the Makefile**: `deploy` → `deploy-hardening`, `deploy-bootstrap` → `deploy-first`, `deploy-tags` / `dry-run` / `check` → `run` (with `TAGS=` / `CHECK=1`).
 >

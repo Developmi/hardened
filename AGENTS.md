@@ -75,10 +75,10 @@ All new documentation PRs must follow this rule. Existing docs grandfathered - r
 
 ## Phase Order Note (MUST)
 
-- L4 (caddy) and L6 (portainer) create the shared Docker network; L3 (observability stack) consumes it. Deploy L4/L6 network creation before L3, or expect the interactive gate.
+- L4 (caddy) creates the shared Docker network; L3 (observability stack) consumes it. Deploy L4 network creation before L3, or expect the interactive gate.
 - A brain never runs Caddy (it is reached only through Tailscale, `make deploy-edge` refuses it): on a brain the L3 stack creates its own network (`observability_stack_network_external: false` in `inventory/group_vars/brain/main.yml`), so the gate above does not apply there.
 
 ## App Compose Networks (MUST)
 
 - Static app compose files under `apps/` reference the INTENTIONAL app-exposure bridge named `expose_network` (declared `external: true`). This is deliberate: static compose files cannot interpolate Ansible variables, so `shared_network_name` governs Ansible roles/templates/playbooks ONLY.
-- Apps reachable through Caddy (compose or Portainer) MUST eventually join the SAME shared network (`{{ shared_network_name }}` / `public_net`) in addition to `expose_network`. This wiring is a planned follow-up (OpenSpec D9, deferred wiring): the 11 app stacks currently join only `expose_network`, and changing the 12 compose files is explicitly out of scope for the consolidation work. Until the follow-up lands, Caddy does not resolve app services across networks; verify reachability before enabling a new route.
+- Apps reachable through Caddy (compose) MUST eventually join the SAME shared network (`{{ shared_network_name }}` / `public_net`) in addition to `expose_network`. This wiring is a planned follow-up (OpenSpec D9, deferred wiring): the 11 app stacks currently join only `expose_network`, and changing the 12 compose files is explicitly out of scope for the consolidation work. Until the follow-up lands, Caddy does not resolve app services across networks; verify reachability before enabling a new route.

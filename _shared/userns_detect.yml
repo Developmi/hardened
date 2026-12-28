@@ -3,12 +3,12 @@
 # ------------------------------------------------------------------------------
 # Computes the host-side UID/GID that owns files bind-mounted into a container
 # when the Docker daemon runs with userns-remap. Called by the L3 observability,
-# L4 caddy, and L6 portainer roles to derive effective ownership facts.
+# L4 caddy, and L6 roles to derive effective ownership facts.
 #
 # Input variables (set by the caller):
 #   userns_container_uid  - UID of the process inside the container
 #   userns_container_gid  - GID of the process inside the container
-#   userns_output_prefix  - fact name prefix (observability | _caddy | portainer)
+#   userns_output_prefix  - fact name prefix (observability | _caddy)
 #
 # Output facts:
 #   <prefix>_effective_uid     - host-side UID for bind-mount ownership
