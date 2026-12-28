@@ -1,0 +1,120 @@
+---
+# ==============================================================================
+# Developmi Hardened | Ops - Close the access a provider image left behind
+# ==============================================================================
+# Cloud images ship a bootstrap login (an sshd drop-in, default accounts, a
+# vendor agent). Once the hardened access works, this closes what is listed:
+#   - bootstrap_ssh_files:    file names under the sshd drop-in directory to remove
+#   - bootstrap_lock_users:   accounts to lock (locked, expired, no shell; never deleted)
+#   - bootstrap_disable_units: systemd units to disable and stop
+# It refuses to lock the account running the play or any account sshd still
+# allows, and validates the sshd configuration before reloading it.
+# Supports --check.
+#   make lock-bootstrap-access TARGET=<host> [CHECK=1] ANSIBLE_OPTS='-e @vars.yml'
+# ==============================================================================
+
+- name: "Ops | Close bootstrap access"
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    bootstrap_sshd_dir: /etc/ssh/sshd_config.d
+    bootstrap_ssh_files: []
+    bootstrap_lock_users: []
+    bootstrap_disable_units: []
+  tasks:
+    - name: "Access | Refuse a file name that is not a plain drop-in name"
+      ansible.builtin.assert:
+        that:
+          - item is match('^[A-Za-z0-9._-]+\.conf$')
+          - item is not search('\.\.')
+        fail_msg: "{{ item }} is not a drop-in file name."
+      loop: "{{ bootstrap_ssh_files }}"
+
+    - name: "Access | Read the accounts sshd still allows"
+      ansible.builtin.command:
+        argv: [sshd, -T]
+      register: _sshd_effective
+      changed_when: false
+      check_mode: false
+      when: bootstrap_lock_users | length > 0 or bootstrap_ssh_files | length > 0
+
+    - name: "Access | Refuse the account in use and any account sshd allows"
+      ansible.builtin.assert:
+        that:
+          - item != (ansible_user | default(''))
+          - (_sshd_effective.stdout_lines | select('match', '^allowusers ' ~ item ~ '(@|$)') | list | length) == 0
+        fail_msg: "{{ item }} is the account in use or is allowed by sshd; it is not locked."
+      loop: "{{ bootstrap_lock_users }}"
+
+    - name: "Access | Keep at least one allowed account before touching sshd"
+      ansible.builtin.assert:
+        that: (ansible_user | default('')) != '' and (_sshd_effective.stdout_lines | select('match', '^allowusers ' ~ ansible_user ~ '(@|$)') | list | length) > 0
+        fail_msg: "sshd does not allow {{ ansible_user | default('the account in use') }}; the sshd files are left as they are."
+      when: bootstrap_ssh_files | length > 0
+
+    - name: "Access | Remove the bootstrap sshd files"
+      ansible.builtin.file:
+        path: "{{ bootstrap_sshd_dir }}/{{ item }}"
+        state: absent
+      loop: "{{ bootstrap_ssh_files }}"
+      register: _sshd_files
+
+    - name: "Access | Validate the sshd configuration"
+      ansible.builtin.command:
+        argv: [sshd, -t]
+      changed_when: false
+      when: _sshd_files is changed and not ansible_check_mode
+
+    - name: "Access | Reload sshd"
+      ansible.builtin.command:
+        argv: [systemctl, reload, ssh]
+      changed_when: true
+      when: _sshd_files is changed and not ansible_check_mode
+
+    - name: "Access | Read the accounts to lock"
+      ansible.builtin.command:
+        argv: [getent, passwd, "{{ item }}"]
+      loop: "{{ bootstrap_lock_users }}"
+      register: _passwd
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "Access | Read their lock state"
+      ansible.builtin.command:
+        argv: [passwd, -S, "{{ item }}"]
+      loop: "{{ bootstrap_lock_users }}"
+      register: _lock
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "Access | Lock the accounts that are still open"
+      ansible.builtin.command:
+        argv: [usermod, --lock, --expiredate, "1", --shell, /usr/sbin/nologin, "{{ item.item }}"]
+      loop: "{{ _passwd.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      vars:
+        _state: "{{ (_lock.results | selectattr('item', 'equalto', item.item) | first).stdout.split()[1] | default('') }}"
+      when: item.rc == 0 and (_state != 'L' or not item.stdout.endswith('/nologin'))
+      changed_when: true
+
+    - name: "Access | Find the units that are enabled"
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, "{{ item }}"]
+      loop: "{{ bootstrap_disable_units }}"
+      register: _units
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: "Access | Disable and stop them"
+      ansible.builtin.command:
+        argv: [systemctl, disable, --now, "{{ item.item }}"]
+      loop: "{{ _units.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.rc == 0
+      changed_when: true

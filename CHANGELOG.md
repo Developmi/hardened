@@ -8,7 +8,11 @@ status: active
 
 # Changelog
 
-## [9.7.1] - 2026-12-28
+## [9.8.0] - 2026-12-28
+
+### Added
+
+- `make lock-bootstrap-access TARGET=<host>`: closes the access a provider image left behind. It removes the sshd drop-ins listed in `bootstrap_ssh_files`, locks (expires, no shell, never deletes) the accounts in `bootstrap_lock_users`, and disables the units in `bootstrap_disable_units`. It refuses the account in use and any account sshd still allows, validates the sshd configuration before reloading it, and `CHECK=1` changes nothing.
 
 ### Fixed
 
