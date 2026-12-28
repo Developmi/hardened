@@ -8,6 +8,12 @@ status: active
 
 # Changelog
 
+## [9.7.1] - 2026-12-28
+
+### Fixed
+
+- `make prune-leftovers` refuses the filesystem root and any path with `.` or `..` segments or repeated slashes, and keeps dangling images that a container still uses instead of stopping on them.
+
 ## [9.7.0] - 2026-12-28
 
 ### Added
