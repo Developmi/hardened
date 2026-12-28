@@ -1,13 +1,13 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Debian 12 - Package Installation
+# L1 OS Baseline - Debian (12 and 13) - Package Installation
 # ==============================================================================
 # validate-before-act: skip-if-present guards on all installs.
 # Installs nftables (package only, NO service enable - L2 responsibility),
 # apt-listchanges, needrestart, unattended-upgrades, AppArmor profiles.
 # ==============================================================================
 
-- name: "L1 | Install security and monitoring packages (Debian 12)"
+- name: "L1 | Install security and monitoring packages (Debian)"
   ansible.builtin.apt:
     name:
       - nftables

@@ -1,12 +1,12 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Debian 12 - Unattended Security Upgrades
+# L1 OS Baseline - Debian (12 and 13) - Unattended Security Upgrades
 # ==============================================================================
 # Auto-installs security patches only. No automatic reboots.
 # Validate-before-act: skip-if-present guard on install.
 # ==============================================================================
 
-- name: "L1 | Install unattended-upgrades package (Debian 12)"
+- name: "L1 | Install unattended-upgrades package (Debian)"
   ansible.builtin.apt:
     name: unattended-upgrades
     state: present
@@ -14,7 +14,7 @@
   when: "'unattended-upgrades' not in ansible_facts.packages"
   tags: [packages, l1-os-baseline]
 
-- name: "L1 | Configure unattended-upgrades (security only, Debian 12)"
+- name: "L1 | Configure unattended-upgrades (security only, Debian)"
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/50unattended-upgrades
     content: |

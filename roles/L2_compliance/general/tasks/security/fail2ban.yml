@@ -4,10 +4,10 @@
 # ==============================================================================
 # Deploys jail.local with configurable bantime/maxretry from variable hierarchy.
 # Dynamic ignoreip built from brain + muscle inventory groups (DD-3).
-# Includes rsyslog polling fallback jail for Debian 12 journald issues (DD-4).
+# Includes rsyslog polling fallback jail for Debian journald issues (DD-4).
 # ==============================================================================
 
-# ponytail: Debian 12 uses journald - auth.log doesn't exist by default.
+# ponytail: Debian 12 and later use journald - auth.log doesn't exist by default.
 # systemd backend requires python3-systemd. If python3-systemd sourced from
 # different apt repo or absent, fall back to polling + rsyslog.
 - name: "AC-2 | Install python3-systemd (journald backend for fail2ban)"
@@ -63,7 +63,7 @@
 
 # ---- Deploy jail.local ----
 # ponytail: allowipv6=auto silences cosmetic 'not defined in Definition' warning.
-# backend=systemd avoids 'Have not found any log file' crash on Debian 12 journald.
+# backend=systemd avoids 'Have not found any log file' crash on Debian journald.
 # [sshd-authlog] is a pre-configured polling fallback (enabled=false by default).
 - name: "AC-2 | Configure fail2ban jail.local"
   ansible.builtin.copy:

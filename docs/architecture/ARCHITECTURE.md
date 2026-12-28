@@ -303,31 +303,33 @@ Target Host: /srv/evidence/nist/<control>/
 
 ### Per-Component Architecture Support
 
-| Component                      | AMD64        | ARM64 (Ampere) | Notes                                                                                           |
-| ------------------------------ | ------------ | -------------- | ----------------------------------------------------------------------------------------------- |
-| **OS - Debian 12**             | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
-| **OS - Ubuntu 22.04**          | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
-| **Docker Engine**              | ✅ Supported | ✅ Supported   | Same version on both architectures; `docker.com` apt repo is multi-arch                         |
-| **Caddy**                      | ✅ Supported | ✅ Supported   | Official binary is multi-arch (Go-compiled)                                                     |
-| **CrowdSec**                   | ✅ Supported | ✅ Supported   | apt repo provides multi-arch packages                                                           |
-| **Tailscale**                  | ✅ Supported | ✅ Supported   | Official binary is multi-arch                                                                   |
-| **Ansible roles (L1–L6)**      | ✅ Supported | ✅ Supported   | No architecture-specific logic; OS detection via `gather_facts`                                 |
-| **Ansible Galaxy collections** | ✅ Supported | ✅ Supported   | `community.general`, `community.docker` are architecture-agnostic                               |
-| **Chatwoot image**             | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **n8n image**                  | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **Twenty CRM image**           | ✅ Supported | ✅ Supported   | Multi-arch Docker image; arm64 manifest-verified in v2.26.0 (2026-07-31)                        |
-| **OpenWebUI image**            | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **Metabase image**             | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **NocoDB image**               | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **ClickHouse image**           | ✅ Supported | ✅ Supported   | `26.3.17.56` registry-verified amd64+arm64 (2026-07-31); 26.3 is the LTS branch                 |
-| **MariaDB image**              | ✅ Supported | ✅ Supported   | Multi-arch Docker image (11.4 LTS series)                                                       |
-| **PostgreSQL image**           | ✅ Supported | ✅ Supported   | Multi-arch Docker image (`17.10-alpine`; shared 17 line)                                        |
-| **OpenLit image**              | ✅ Supported | ✅ Supported   | GHCR multi-arch image (1.24.1)                                                                  |
-| **Uptime Kuma image**          | ✅ Supported | ✅ Supported   | Multi-arch Docker image (2.4.0)                                                                 |
-| **FastAPI (community)**        | ⚠️ Untested  | ⚠️ Untested    | Community-provided example - user must provide multi-arch Dockerfile or pin to `supported_arch` |
-| **VictoriaMetrics**            | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **Grafana**                    | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
-| **Loki**                       | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| Component                       | AMD64        | ARM64 (Ampere) | Notes                                                                                           |
+| ------------------------------- | ------------ | -------------- | ----------------------------------------------------------------------------------------------- |
+| **OS - Debian 12**              | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
+| **OS - Ubuntu 22.04**           | ✅ Supported | ✅ Supported   | ARM64 tested on Oracle Ampere A1 instances                                                      |
+| **OS - Debian 13**              | ✅ Supported | Not tested     | See [COMPATIBILITY_MATRIX.md](../operations/COMPATIBILITY_MATRIX.md)                            |
+| **OS - Ubuntu 24.04 and 26.04** | ✅ Supported | Not tested     | Molecule L1 in CI; see [COMPATIBILITY_MATRIX.md](../operations/COMPATIBILITY_MATRIX.md)         |
+| **Docker Engine**               | ✅ Supported | ✅ Supported   | Same version on both architectures; `docker.com` apt repo is multi-arch                         |
+| **Caddy**                       | ✅ Supported | ✅ Supported   | Official binary is multi-arch (Go-compiled)                                                     |
+| **CrowdSec**                    | ✅ Supported | ✅ Supported   | apt repo provides multi-arch packages                                                           |
+| **Tailscale**                   | ✅ Supported | ✅ Supported   | Official binary is multi-arch                                                                   |
+| **Ansible roles (L1–L6)**       | ✅ Supported | ✅ Supported   | No architecture-specific logic; OS detection via `gather_facts`                                 |
+| **Ansible Galaxy collections**  | ✅ Supported | ✅ Supported   | `community.general`, `community.docker` are architecture-agnostic                               |
+| **Chatwoot image**              | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **n8n image**                   | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **Twenty CRM image**            | ✅ Supported | ✅ Supported   | Multi-arch Docker image; arm64 manifest-verified in v2.26.0 (2026-07-31)                        |
+| **OpenWebUI image**             | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **Metabase image**              | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **NocoDB image**                | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **ClickHouse image**            | ✅ Supported | ✅ Supported   | `26.3.17.56` registry-verified amd64+arm64 (2026-07-31); 26.3 is the LTS branch                 |
+| **MariaDB image**               | ✅ Supported | ✅ Supported   | Multi-arch Docker image (11.4 LTS series)                                                       |
+| **PostgreSQL image**            | ✅ Supported | ✅ Supported   | Multi-arch Docker image (`17.10-alpine`; shared 17 line)                                        |
+| **OpenLit image**               | ✅ Supported | ✅ Supported   | GHCR multi-arch image (1.24.1)                                                                  |
+| **Uptime Kuma image**           | ✅ Supported | ✅ Supported   | Multi-arch Docker image (2.4.0)                                                                 |
+| **FastAPI (community)**         | ⚠️ Untested  | ⚠️ Untested    | Community-provided example - user must provide multi-arch Dockerfile or pin to `supported_arch` |
+| **VictoriaMetrics**             | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **Grafana**                     | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
+| **Loki**                        | ✅ Supported | ✅ Supported   | Multi-arch Docker image                                                                         |
 
 **Validation rule**: Every app profile `profile.yml` MUST declare `supported_arch`. The `apps.yml` playbook validates that the target host architecture is in the list before deployment. Deployment fails with a clear architecture mismatch error if the host arch is not in `supported_arch`.
 

@@ -402,7 +402,7 @@ Current quality gates include:
 
 ### 2. Integration Testing with Molecule
 
-Automated role and layer testing is executed via [Molecule](https://molecule.readthedocs.io/) using the Docker driver against systemd-enabled Debian 12 (`bookworm`) and Ubuntu 22.04 (`jammy`) containers. Each scenario exercises the complete verification lifecycle (`dependency` → `destroy` → `syntax` → `create` → `prepare` → `converge` → `idempotence` → `verify` → `cleanup` → `destroy`):
+Automated role and layer testing is executed via [Molecule](https://molecule.readthedocs.io/) using the Docker driver against systemd-enabled Debian 12 (`bookworm`), Debian 13 (`trixie`) and Ubuntu 22.04 (`jammy`), 24.04 (`noble`), 26.04 (`resolute`) containers (L1; the other layers cover the subset listed in their scenario). Each scenario exercises the complete verification lifecycle (`dependency` → `destroy` → `syntax` → `create` → `prepare` → `converge` → `idempotence` → `verify` → `cleanup` → `destroy`):
 
 ```bash
 # Run the complete Molecule test suite across all layers

@@ -1,6 +1,6 @@
 ---
 # ==============================================================================
-# Ubuntu 22.04 - L1 OS Baseline Dispatcher
+# Ubuntu (22.04, 24.04 and 26.04) - L1 OS Baseline Dispatcher
 # ==============================================================================
 # First task: gather package facts. Then validate-before-act pattern for all
 # installs: nftables (package only, NO service enable - L2 responsibility),
@@ -8,11 +8,11 @@
 # Includes kernel module blacklist (NIST CM-7).
 # ==============================================================================
 
-- name: "L1 | Load Ubuntu 22.04 specific variables"
+- name: "L1 | Load Ubuntu specific variables"
   ansible.builtin.include_vars: ../vars/main.yml
   tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Load Ubuntu 22.04 defaults"
+- name: "L1 | Load Ubuntu defaults"
   ansible.builtin.include_vars: ../defaults/main.yml
   tags: [l1-os-baseline, ubuntu]
 
@@ -46,7 +46,7 @@
 # (baseline.yml uses any_errors_fatal, so a late cleanup never executes on a
 # host with a stale amd64-URI universe.sources).
 
-- name: "L1 | Install security and monitoring packages (Ubuntu 22.04)"
+- name: "L1 | Install security and monitoring packages (Ubuntu)"
   ansible.builtin.apt:
     name:
       - nftables
@@ -66,10 +66,10 @@
     or ('apparmor-utils' not in ansible_facts.packages)
   tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Configure unattended-upgrades (Ubuntu 22.04)"
+- name: "L1 | Configure unattended-upgrades (Ubuntu)"
   ansible.builtin.include_tasks: ubuntu/tasks/unattended_upgrades.yml
   tags: [l1-os-baseline]
 
-- name: "L1 | Blacklist insecure kernel modules (Ubuntu 22.04)"
+- name: "L1 | Blacklist insecure kernel modules (Ubuntu)"
   ansible.builtin.include_tasks: ubuntu/tasks/kernel_modules.yml
   tags: [l1-os-baseline, ubuntu]

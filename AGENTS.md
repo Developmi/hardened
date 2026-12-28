@@ -7,7 +7,7 @@
 - **Ansible** - Python 3.14+, uv, ansible-core 2.21.1 (pinned), ansible-lint 26.6.0
 - **Testing** - Molecule (Docker driver v29.3.0+, Compose v5.3.1+)
 - **Roles**: backup, backup-timers, security, L4_networking/caddy, user_hardening, and more
-- **Target**: Debian 12, Ubuntu 22.04
+- **Target**: Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04
 - **Secrets**: SOPS + age (`inventory/group_vars/all/secrets.sops.yml`, `make sops-*`); the Tailscale trio stays vaulted until gate D4 (OPERATIONS_RUNBOOK §7.4)
 
 ## Commands

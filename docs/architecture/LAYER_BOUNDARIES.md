@@ -77,7 +77,7 @@ external prerequisite.
 
 ### Provides To
 
-- **L1 (OS Baseline)** - running hosts with SSH access, OS pre-installed (Debian 12, Ubuntu 22.04), architecture declared.
+- **L1 (OS Baseline)** - running hosts with SSH access, OS pre-installed (Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04), architecture declared.
 
 ### Trust Level
 
@@ -119,7 +119,7 @@ L1 MUST detect the host architecture (amd64/arm64) and make it available as
 
 1. **Package manager is configured and consistent** - apt sources point to reliable mirrors, hold pins are applied, no stale or broken packages.
 2. **Update policies are active** - unattended-upgrades configured per host class. Security updates auto-applied; non-security updates follow declared policy.
-3. **OS family is validated** - distribution is validated against supported targets (Debian 12, Ubuntu 22.04). `ansible_distribution` and `ansible_os_family` are reliable facts for upper layers.
+3. **OS family is validated** - distribution is validated against supported targets (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04). `ansible_distribution` and `ansible_os_family` are reliable facts for upper layers.
 4. **Kernel modules are clean** - insecure/unnecessary modules (`cramfs`, `freevxfs`, `hfs`, `hfsplus`, `squashfs`, `udf`) are blacklisted.
 5. **Architecture is declared** - `ansible_architecture` is set (amd64 or arm64) and available as a fact for all upper layers.
 6. **Time and locale are correct** - timezone is set, NTP is active (via systemd-timesyncd or chrony).
@@ -135,7 +135,7 @@ L1 MUST detect the host architecture (amd64/arm64) and make it available as
 
 ### Depends On
 
-- **L0** - a running host with SSH access, pre-installed OS (Debian 12, Ubuntu 22.04).
+- **L0** - a running host with SSH access, pre-installed OS (Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04).
 
 ### Provides To
 

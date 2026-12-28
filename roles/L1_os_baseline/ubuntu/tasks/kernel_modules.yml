@@ -1,6 +1,6 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Ubuntu 22.04 - Kernel Module Blacklisting
+# L1 OS Baseline - Ubuntu (22.04, 24.04 and 26.04) - Kernel Module Blacklisting
 # ==============================================================================
 # NIST CM-7: Blacklist insecure kernel modules.
 # ==============================================================================
@@ -12,7 +12,7 @@
     mode: "{{ file_mode_default }}"
   tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Deploy kernel module blacklist (Ubuntu 22.04)"
+- name: "L1 | Deploy kernel module blacklist (Ubuntu)"
   ansible.builtin.copy:
     dest: "{{ l1_blacklist_file }}"
     content: |
@@ -26,7 +26,7 @@
   notify: "Rebuild initramfs for current kernel"
   tags: [l1-os-baseline, ubuntu]
 
-- name: "L1 | Unload blacklisted kernel modules (Ubuntu 22.04)"
+- name: "L1 | Unload blacklisted kernel modules (Ubuntu)"
   ansible.builtin.command: "modprobe -r {{ item }}"
   loop: "{{ l1_blacklist_modules }}"
   failed_when: false

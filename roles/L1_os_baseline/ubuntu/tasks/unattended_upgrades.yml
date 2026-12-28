@@ -1,19 +1,19 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Ubuntu 22.04 - Unattended Security Upgrades
+# L1 OS Baseline - Ubuntu (22.04, 24.04 and 26.04) - Unattended Security Upgrades
 # ==============================================================================
 # Auto-installs security patches only. No automatic reboots.
 # Validate-before-act: package_facts confirms unattended-upgrades
 # was already installed by packages task.
 # ==============================================================================
 
-- name: "L1 | Verify unattended-upgrades package present (Ubuntu 22.04)"
+- name: "L1 | Verify unattended-upgrades package present (Ubuntu)"
   ansible.builtin.debug:
     msg: "unattended-upgrades is present - configuring"
   when: "'unattended-upgrades' in ansible_facts.packages"
   tags: [l1-os-baseline]
 
-- name: "L1 | Configure unattended-upgrades (security only, Ubuntu 22.04)"
+- name: "L1 | Configure unattended-upgrades (security only, Ubuntu)"
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/50unattended-upgrades
     content: |

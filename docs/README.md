@@ -18,7 +18,7 @@ This folder centralizes project documentation by objective and operational domai
 
 ## Quick Start
 
-The Developmi Hardened is an Ansible hardening framework mapped to NIST 800-53 for Debian 12 and Ubuntu 22.04 infrastructure. If you're new:
+The Developmi Hardened is an Ansible hardening framework mapped to NIST 800-53 for Debian (12, 13) and Ubuntu (22.04, 24.04, 26.04) infrastructure. If you're new:
 
 - **I want to run this suite** → Start with the [root README](../README.md), then [OPERATIONS_RUNBOOK.md](operations/OPERATIONS_RUNBOOK.md)
 - **I want to contribute** → Start with [CONTRIBUTING.md](../CONTRIBUTING.md)

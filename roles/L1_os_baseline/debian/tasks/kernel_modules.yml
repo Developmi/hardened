@@ -1,6 +1,6 @@
 ---
 # ==============================================================================
-# L1 OS Baseline - Debian 12 - Kernel Module Blacklisting
+# L1 OS Baseline - Debian (12 and 13) - Kernel Module Blacklisting
 # ==============================================================================
 # NIST CM-7: Blacklist insecure kernel modules (cramfs, freevxfs, hfs,
 # hfsplus, squashfs, udf) to reduce attack surface.
@@ -14,7 +14,7 @@
     mode: "0755"
   tags: [l1-os-baseline, debian]
 
-- name: "L1 | Deploy kernel module blacklist (Debian 12)"
+- name: "L1 | Deploy kernel module blacklist (Debian)"
   ansible.builtin.copy:
     dest: "{{ l1_blacklist_file }}"
     content: |
@@ -28,7 +28,7 @@
   notify: "Rebuild initramfs for current kernel"
   tags: [l1-os-baseline, debian]
 
-- name: "L1 | Unload blacklisted kernel modules (Debian 12)"
+- name: "L1 | Unload blacklisted kernel modules (Debian)"
   ansible.builtin.command: "modprobe -r {{ item }}"
   loop: "{{ l1_blacklist_modules }}"
   failed_when: false
