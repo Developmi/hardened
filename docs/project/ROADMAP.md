@@ -190,6 +190,7 @@ This project starts at v6.0.0. Prior development history (v1.0.0 - v5.5.0) is ma
 - Compliance reporting outputs (JSON/HTML/PDF).
 - Image provenance/signing pipeline.
 - Managed monitoring operation packs.
+- [ ] **Patch flow for held versions**: Docker and Tailscale stay held to the versions in `images.yml`, so their security fixes only arrive when the pin is raised. Add a periodic check (CVE and new-release scan) that proposes the pin bump, and put `containerd.io` under the same pin so it cannot drift from Docker.
 - **Completed (v9.9.1)**: L1 layout: `roles/L1_os_baseline/debian` and `ubuntu` (shared task sets for every supported release) and Ubuntu 26.04 in the Molecule L1 scenario.
 - [ ] **Observability operator extension points**: `observability_extra_scrape_configs`, `observability_extra_alert_rules` and an operator dashboards directory, all empty by default, with examples in `config-template`; move the Caddy WAF alerts from L3 to the edge layer.
 - [ ] **Observability suite as the single container view**: extend Grafana + Loki so every host ships its container logs (json-file stdout/stderr) and a container status dashboard (state, restarts, CPU, memory, per host). It replaces separate container panels (Portainer, Dozzle, Dokploy and similar): fewer applications, licenses, open ports and points of failure, and everything stays reachable only through the tailnet.

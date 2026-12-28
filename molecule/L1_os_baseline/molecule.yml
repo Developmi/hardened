@@ -91,6 +91,13 @@ platforms:
       - apparmor=unconfined
 provisioner:
   name: ansible
+  inventory:
+    group_vars:
+      all:
+        # Hold test: `sed` is installed and must end up held, the unknown package must be skipped,
+        # and `tar` (held by prepare.yml, as an older release would have left it) must be released.
+        pinned_packages: [sed, not-an-installed-package]
+        l1_released_holds: [tar]
   config_options:
     defaults:
       remote_tmp: /tmp/.ansible

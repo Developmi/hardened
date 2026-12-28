@@ -1,0 +1,10 @@
+---
+# An older release held packages that block security fixes. The baseline must release them.
+- name: Prepare - leave a legacy hold behind
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Hold a package the way an older release did
+      ansible.builtin.command: apt-mark hold tar
+      changed_when: true

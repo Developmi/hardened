@@ -37,7 +37,3 @@
 - name: "L1 | Install and configure unattended-upgrades"
   ansible.builtin.include_tasks: debian/tasks/unattended_upgrades.yml
   tags: [packages, l1-os-baseline]
-
-- name: "L1 | Pin critical packages via apt-mark hold"
-  ansible.builtin.include_tasks: debian/tasks/hold_packages.yml
-  tags: [packages, l1-os-baseline]

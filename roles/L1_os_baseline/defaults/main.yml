@@ -27,6 +27,19 @@ file_mode_default: "{{ l1_file_mode }}"
 # Override in group_vars per target. Empty list = no packages held.
 pinned_packages: []
 
+# Holds an older release put on security-relevant packages (the kernel, OpenSSH, systemd). A hold keeps
+# unattended-upgrades from installing their security fixes, so every run releases them. A package that is
+# also listed in `pinned_packages` stays held.
+l1_released_holds:
+  - openssh-server
+  - openssh-client
+  - openssh-sftp-server
+  - systemd
+  - systemd-sysv
+  - linux-image-amd64
+  - linux-image-generic
+  - linux-headers-generic
+
 # ── Universe repository ──────────────────────────────────────────────────────
 # Mirror URI derived from the host architecture: ports.ubuntu.com serves the
 # ARM architectures (aarch64/armhf), archive.ubuntu.com serves amd64. This is

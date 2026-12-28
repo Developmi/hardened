@@ -1,0 +1,41 @@
+---
+# ==============================================================================
+# PACKAGES - apt-mark hold (package version pinning)
+# ==============================================================================
+# Holds only the packages `pinned_packages` lists AND that are installed (holding a missing package
+# protects nothing), and releases the holds an older release left on security-relevant packages
+# (`l1_released_holds`). Rollback of the pinned ones: --tags unhold.
+# Runs for every supported OS (Debian and Ubuntu).
+# ==============================================================================
+
+- name: "L1 | Read the current holds"
+  ansible.builtin.command: apt-mark showhold
+  register: _l1_held
+  changed_when: false
+  check_mode: false
+  tags: [packages, l1-os-baseline]
+
+- name: "L1 | Release holds that block security fixes"
+  ansible.builtin.command: "apt-mark unhold {{ item }}"
+  loop: "{{ _l1_held.stdout_lines | intersect(l1_released_holds) | difference(pinned_packages) }}"
+  changed_when: true
+  tags: [packages, l1-os-baseline]
+
+- name: "L1 | Hold the pinned packages that are installed"
+  ansible.builtin.command: "apt-mark hold {{ item }}"
+  loop: "{{ pinned_packages | select('in', ansible_facts.packages) | difference(_l1_held.stdout_lines) }}"
+  changed_when: true
+  tags: [packages, l1-os-baseline]
+
+- name: "L1 | Note the pinned packages that are not installed"
+  ansible.builtin.debug:
+    msg: "Not installed on {{ inventory_hostname }}, so not held yet: {{ pinned_packages | reject('in', ansible_facts.packages) | join(', ') }}"
+  when: pinned_packages | reject('in', ansible_facts.packages) | length > 0
+  tags: [packages, l1-os-baseline]
+
+# ─── UNHOLD (rollback - only when tag 'unhold' is passed) ──────────────────
+- name: "L1 | UNHOLD the pinned packages"
+  ansible.builtin.command: "apt-mark unhold {{ item }}"
+  loop: "{{ pinned_packages }}"
+  changed_when: true
+  tags: [never, unhold]

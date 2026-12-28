@@ -44,3 +44,7 @@
 - name: "L1 | Configure hardened MOTD and legal notice banner (AC-8)"
   ansible.builtin.include_tasks: general/tasks/motd_banner.yml
   tags: [common, l1-os-baseline, motd, banner]
+
+- name: "L1 | Hold the packages this inventory pins and release old holds"
+  ansible.builtin.include_tasks: general/tasks/package_holds.yml
+  tags: [packages, l1-os-baseline]

@@ -81,6 +81,20 @@
         label: "{{ item.item }}"
       when: ansible_facts['distribution'] == 'Ubuntu'
 
+    # ── Package holds: only installed packages are held, and a hold left by an older release is released.
+    - name: "WHEN: Read the held packages"
+      ansible.builtin.command: apt-mark showhold
+      register: _holds
+      changed_when: false
+
+    - name: "THEN: The pinned package is held, the unknown one is skipped, the legacy hold is released"
+      ansible.builtin.assert:
+        that:
+          - "'sed' in _holds.stdout_lines"
+          - "'not-an-installed-package' not in _holds.stdout_lines"
+          - "'tar' not in _holds.stdout_lines"
+        fail_msg: "Held packages are {{ _holds.stdout_lines }}: expected sed held, tar released, nothing unknown held."
+
     # ── Debian: unattended security updates are on, security-only, no auto reboot
     # (Ubuntu ships its own stock unattended-upgrades configuration.)
     - name: "WHEN: Read the APT periodic and unattended-upgrades configuration"
