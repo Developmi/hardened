@@ -12,8 +12,10 @@ play() { (cd "$ROOT" && PATH="$WORK/bin:$PATH" ANSIBLE_CONFIG="$ROOT/ansible.cfg
 H64="$(printf 'a%.0s' {1..64})"
 mkdir -p "$WORK/bin" "$WORK/state" "$WORK/junk/old"
 printf '[all]\nhost-x ansible_connection=local ansible_python_interpreter=/usr/bin/python3\n' >"$WORK/inv.ini"
-printf 'img1\nimg2\nimgbusy\n' >"$WORK/state/dangling"
-echo imgbusy >"$WORK/state/container_images"
+printf 'img111111111\nimg222222222\nimgbusy00000\n' >"$WORK/state/dangling"
+# A container started from an image pinned by digest runs from a "dangling" image: it is listed by its full id.
+echo "sha256:imgbusy00000$(printf '0%.0s' {1..52})" >"$WORK/state/container_images"
+echo cont1 >"$WORK/state/containers"
 printf '%s\nkeepme\n' "$H64" >"$WORK/state/vols"
 printf 'old-image:1\n' >"$WORK/state/images"
 printf 'busy-image:1\n' >>"$WORK/state/images"
@@ -25,10 +27,11 @@ cat >"$WORK/bin/docker" <<STUB
 #!/bin/sh
 S="$WORK/state"; echo "\$*" >>"$WORK/docker.log"
 case "\$1 \$2" in
+  "ps -a") case "\$*" in *ancestor=*) cat "\$S/users_\${4#ancestor=}" 2>/dev/null;; *volume=*) cat "\$S/volusers_\${4#volume=}" 2>/dev/null;; *) cat "\$S/containers";; esac;;
   "image ls") case "\$*" in *dangling=true*) cat "\$S/dangling";; *) grep -x "\$4" "\$S/images";; esac;;
+  "inspect --format") cat "\$S/container_images";;
   "volume ls") cat "\$S/vols";;
   "volume inspect") grep -x "\$3" "\$S/namedvols" >/dev/null && echo "\$3";;
-  "ps -a") case "\$*" in *--format*) cat "\$S/container_images" 2>/dev/null;; *ancestor=*) cat "\$S/users_\${4#ancestor=}" 2>/dev/null;; *volume=*) cat "\$S/volusers_\${4#volume=}" 2>/dev/null;; esac;;
 esac
 exit 0
 STUB
@@ -50,8 +53,8 @@ check "check mode lists what would go" grep -q 'old-image:1' "$WORK/out1"
 : >"$WORK/docker.log"
 play -e '{"prune_images":["old-image:1"],"prune_volumes":["oldvol"],"prune_old_kernel_packages":true}' >"$WORK/out2" 2>&1
 check "real run succeeds" grep -q 'failed=0' "$WORK/out2"
-check "dangling images are removed" grep -q '^image rm img1' "$WORK/docker.log"
-check "a dangling image a container still uses is kept" bash -c "! grep -q '^image rm imgbusy' '$WORK/docker.log'"
+check "dangling images are removed" grep -q '^image rm img111111111' "$WORK/docker.log"
+check "a dangling image a container still uses is kept" bash -c "! grep -q '^image rm imgbusy00000' '$WORK/docker.log'"
 check "an anonymous volume is removed" grep -q "^volume rm $H64" "$WORK/docker.log"
 check "a named unused volume is kept by the anonymous sweep" bash -c "! grep -q '^volume rm keepme' '$WORK/docker.log'"
 check "a listed image is removed" grep -q '^image rm old-image:1' "$WORK/docker.log"

@@ -8,6 +8,12 @@ status: active
 
 # Changelog
 
+## [9.8.1] - 2026-12-28
+
+### Fixed
+
+- `make prune-leftovers` no longer treats an image pinned by digest as a leftover: docker lists it as dangling while a container runs from it, so the run stopped on it. Images are now matched against the image of every container.
+
 ## [9.8.0] - 2026-12-28
 
 ### Added
