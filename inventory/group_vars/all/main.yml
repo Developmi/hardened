@@ -116,6 +116,19 @@ fail2ban_maxretry: 3
 # detection_only:   log + alert, no blocking
 crowdsec_mode: enforcement
 
+# Addresses CrowdSec never bans, the same way fail2ban ignores admin_cidr: SSH is reachable only from
+# there, so a ban can only lock an administrator out. Alerts from them are still raised and listed.
+# Narrow it to single admin nodes (for example ["100.101.102.103/32"]) to keep the rest of the range
+# subject to bans; an empty list turns the exemption off.
+crowdsec_trusted_cidrs:
+  - "{{ admin_cidr }}"
+
+# Duration of a ban for everyone outside the trusted range.
+crowdsec_ban_duration: 4h
+
+# Remediation profiles file read by the local API.
+crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
+
 # ─── Kernel Hardening (sysctl) ───────────────────────────────────────────────
 kernel_kptr_restrict: 2       # /proc/sys/kernel/kptr_restrict - NIST CM-7
 kernel_dmesg_restrict: 1      # /proc/sys/kernel/dmesg_restrict - NIST CM-7
