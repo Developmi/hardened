@@ -1,0 +1,26 @@
+# Managed by hardened. Remediation profiles for the CrowdSec local API.
+{% if crowdsec_trusted_cidrs | length > 0 %}
+# Alerts raised by a trusted address (the admin range) are kept and stay visible
+# (`cscli alerts list`) but never become a decision, so the firewall bouncer cannot lock an admin out.
+name: trusted_range_no_remediation
+filters:
+ - Alert.GetScope() == "Ip" && ({% for cidr in crowdsec_trusted_cidrs %}IpInRange(Alert.GetValue(), "{{ cidr }}"){% if not loop.last %} || {% endif %}{% endfor %})
+decisions: []
+on_success: break
+---
+{% endif %}
+name: default_ip_remediation
+filters:
+ - Alert.Remediation == true && Alert.GetScope() == "Ip"
+decisions:
+ - type: ban
+   duration: {{ crowdsec_ban_duration }}
+on_success: break
+---
+name: default_range_remediation
+filters:
+ - Alert.Remediation == true && Alert.GetScope() == "Range"
+decisions:
+ - type: ban
+   duration: {{ crowdsec_ban_duration }}
+on_success: break

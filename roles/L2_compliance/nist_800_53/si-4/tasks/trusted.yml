@@ -1,0 +1,24 @@
+---
+# ==============================================================================
+# CROWDSEC - Trusted range (NIST SI-4, AC-7)
+# ==============================================================================
+# The admin range (crowdsec_trusted_cidrs, default admin_cidr) is where SSH is
+# reachable from, so a ban there can only lock an administrator out. Alerts from
+# it are still raised and listed; they just never become a decision. A ban that
+# was already held on a trusted address is removed.
+# ==============================================================================
+
+- name: "SI-4 | Deploy remediation profiles (trusted range never banned)"
+  ansible.builtin.template:
+    src: "{{ role_path }}/nist_800_53/si-4/templates/profiles.yaml.j2"
+    dest: "{{ crowdsec_profiles_path }}"
+    mode: "0640"
+  notify: Restart CrowdSec
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Remove bans already held on the trusted range"
+  ansible.builtin.command: cscli decisions delete --range {{ item }} --contained  # noqa: command-instead-of-module
+  loop: "{{ crowdsec_trusted_cidrs }}"
+  register: crowdsec_trusted_purge
+  changed_when: (crowdsec_trusted_purge.stdout ~ crowdsec_trusted_purge.stderr) is regex('[1-9][0-9]* decision')
+  tags: [crowdsec, l2-compliance, nist, si-4]

@@ -46,12 +46,12 @@
   tags: [fail2ban, l2-compliance, nist, ac-2]
 
 # ---- Dynamic ignoreip from inventory groups (DD-3) ----
-# Static base: localhost + Tailscale subnet. Loop over brain + muscle,
+# Static base: localhost + admin_cidr. Loop over brain + muscle,
 # extract each host's public_ip, silently skip hosts with undefined IP.
 
-- name: "AC-2 | Set fail2ban_ignoreip (static base: tailscale + localhost)"
+- name: "AC-2 | Set fail2ban_ignoreip (static base: admin range + localhost)"
   ansible.builtin.set_fact:
-    fail2ban_ignoreip: "127.0.0.1/8 ::1 100.64.0.0/10"
+    fail2ban_ignoreip: "127.0.0.1/8 ::1 {{ admin_cidr }}"
   tags: [fail2ban, l2-compliance, nist, ac-2]
 
 - name: "AC-2 | Append cluster node public IPs to fail2ban_ignoreip"

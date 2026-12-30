@@ -8,6 +8,23 @@ status: active
 
 # Changelog
 
+## [9.9.6] - 2026-12-30
+
+### Fixed
+
+- CrowdSec no longer bans the admin range. fail2ban already ignored it, but CrowdSec had no exemption, so an admin whose address inside the range raised an alert (for example a few failed SSH attempts) was banned by the firewall bouncer and locked out of SSH, which is reachable only from that range.
+
+### Added
+
+- `crowdsec_trusted_cidrs` (default `[admin_cidr]`) lists the addresses CrowdSec never bans. A managed remediation profile puts them first: their alerts are still raised and listed in `cscli alerts list`, but never become a decision. The exemption is the whole admin range by default, matching fail2ban and the Caddy admin match; narrow it to single admin nodes, or set an empty list to turn it off.
+- A ban already held on a trusted address is removed on the next run (`cscli decisions delete --range ... --contained`), so a locked-out admin is freed by the deploy itself.
+- `crowdsec_ban_duration` (default `4h`, the CrowdSec default) and `crowdsec_profiles_path`.
+- `make check-crowdsec-trusted` (part of `make lint`).
+
+### Changed
+
+- fail2ban ignores `admin_cidr` instead of a hardcoded `100.64.0.0/10`, so a custom admin range is exempt from both tools.
+
 ## [9.9.5] - 2026-12-30
 
 ### Fixed

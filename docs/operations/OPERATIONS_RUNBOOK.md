@@ -163,6 +163,8 @@ make verify-observability
 make monitor-crowdsec
 ```
 
+CrowdSec never bans `crowdsec_trusted_cidrs` (default: `admin_cidr`, the range SSH is reachable from). Alerts from it still appear in `cscli alerts list`; they just produce no decision, and a ban already held there is removed on the next compliance run. To narrow the exemption to single admin nodes, set `crowdsec_trusted_cidrs` to a list of `/32` addresses in your private inventory; an empty list turns it off. If an admin is locked out before the deploy that applies this, free the address from the console with `cscli decisions delete --ip <address>`.
+
 ### 1.7 Quality Gates
 
 ```bash
