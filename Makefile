@@ -606,7 +606,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -634,6 +634,9 @@ check-backup-wrapper: ## Self-test the volumes backup script: a run that backed 
 
 check-backup-engine: ## Self-test the backup engine: a failing database dump must store no snapshot
 	@bash tests/backup-engine/run.sh
+
+test-backup-mysql: ## Run the real backup engine against MariaDB 11, older MariaDB and MySQL containers (needs Docker)
+	@bash tests/backup-engine/live-mysql.sh
 
 check-verify-restore: ## Self-test the restore check: counts only, scratch copy always deleted
 	@bash tests/verify-restore/run.sh

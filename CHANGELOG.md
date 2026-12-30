@@ -8,6 +8,18 @@ status: active
 
 # Changelog
 
+## [9.9.4] - 2026-12-30
+
+### Fixed
+
+- MySQL and MariaDB dumps work on MariaDB 11 images: they ship `mariadb-dump` and no `mysqldump`, so every dump ended with exit status 127. The runner now asks the container which client it has (`mariadb-dump`, else `mysqldump`), so MySQL and older MariaDB keep working. The dump uses `--single-transaction`, so InnoDB tables are dumped from one consistent snapshot without locking them.
+- The default account of a MySQL or MariaDB profile without `db_user` is `root`; it was `postgres`, which no MySQL server has.
+- A profile that names its engine by `db_type` only (`postgres`, `mysql`) or by an alias (`postgres`, `postgresql`, `mysql`, `mariadb`) is dumped; before, the runner logged "unsupported" and exited 0. A database whose engine the runner cannot dump now fails the run.
+
+### Added
+
+- `make test-backup-mysql` (and a CI job) runs the real engine against MariaDB 11, MariaDB 10.11 and MySQL 8.4 containers, including a wrong password, because simulations did not catch the missing client.
+
 ## [9.9.3] - 2026-12-30
 
 ### Fixed

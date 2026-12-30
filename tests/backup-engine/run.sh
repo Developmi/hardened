@@ -61,6 +61,11 @@ case "$1" in
         d="$(mktemp -d)"; echo RDBDATA >"$d/dump.rdb"; tar -C "$d" -cf - dump.rdb; rm -rf "$d"; exit 0 ;;
     exec)
         case "$*" in
+            *mariadb-dump*)
+                # Runs the client picker the engine sends (`sh -c`) against a container that has only
+                # the binaries of $STUB_CLIENT: MariaDB 11 has `mariadb-dump`, MySQL has `mysqldump`.
+                while [ "$1" != sh ]; do shift; done
+                exec env PATH="$STUB_CLIENTS/${STUB_CLIENT:-none}" /bin/sh "${@:2}" ;;
             *python3*) while [ "$1" != python3 ]; do shift; done; shift; exec python3 "$@" ;;
             *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
             *pg_dumpall*) [[ "$*" == *"_ appuser"* ]] || { echo 'pg_dumpall: role does not exist' >&2; exit 1; }
@@ -271,6 +276,31 @@ grep -q 'text=❌ backup failed on host1: unit.service' "$WORK/repo/curl-args" |
 env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" bash "$WORK/notify.sh" host1 OK 3 >/dev/null 2>&1
 grep -q 'volumes: OK (3 snapshots)' "$WORK/repo/curl-args" || { echo "FAIL - the three-argument summary changed"; fail=1; }
 : >"$WORK/env"
+
+# MySQL and MariaDB: the dump client depends on the image (MariaDB 11 has no mysqldump), the default account
+# is root, and a dump that fails midway or an engine nobody can run never looks like a success.
+mkdir -p "$WORK/clients/mariadb" "$WORK/clients/mysql" "$WORK/clients/none"
+# shellcheck disable=SC2016 # the fake client expands its own variables when it runs
+for c in mariadb:mariadb-dump mysql:mysqldump; do
+    printf '#!/bin/sh\n[ -n "${STUB_DUMP_FAIL:-}" ] && { echo "-- partial dump"; echo "dump: Got error" >&2; exit 2; }\n[ -z "${STUB_EXPECT_PWD:-}" ] || [ -n "${MYSQL_PWD:-}" ] || { echo "Access denied" >&2; exit 1; }\necho "-- $0 $*"\necho "CREATE TABLE t (id int);"\n' >"$WORK/clients/${c%%:*}/${c#*:}"
+    chmod +x "$WORK/clients/${c%%:*}/${c#*:}"
+done
+MY='{"method": "mysqldump", "db_type": "mysql", "db_container": "testdb", "db_name": "appdb"}'
+engine mysql "$MY"
+ENGINE=mysql run "a MariaDB 11 container is dumped with mariadb-dump" ok STUB_CLIENTS="$WORK/clients" STUB_CLIENT=mariadb
+gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q -- '-- .*/mariadb-dump .*--single-transaction -u root appdb' \
+    || { echo "FAIL - mariadb-dump was not called as root with --single-transaction"; fail=1; }
+ENGINE=mysql run "a MySQL container is dumped with mysqldump" ok STUB_CLIENTS="$WORK/clients" STUB_CLIENT=mysql
+gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q -- '-- .*/mysqldump ' || { echo "FAIL - mysqldump was not used"; fail=1; }
+ENGINE=mysql run "the password variable reaches the MySQL dump" ok STUB_CLIENTS="$WORK/clients" STUB_CLIENT=mariadb MYSQL_PWD=secret STUB_EXPECT_PWD=1
+ENGINE=mysql run "a container with no dump client fails the run and stores no snapshot" fail STUB_CLIENTS="$WORK/clients" STUB_CLIENT=none
+ENGINE=mysql run "a MySQL dump that fails midway fails the run and stores no snapshot" fail STUB_CLIENTS="$WORK/clients" STUB_CLIENT=mariadb STUB_DUMP_FAIL=1
+engine mysqlalias '{"db_type": "mysql", "db_container": "testdb", "db_name": "appdb", "db_user": "backup"}'
+ENGINE=mysqlalias run "a profile with only db_type mysql is dumped, as the declared user" ok STUB_CLIENTS="$WORK/clients" STUB_CLIENT=mariadb
+gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q -- '-u backup appdb' || { echo "FAIL - the declared db_user was not used"; fail=1; }
+engine unknown '{"method": "oracle", "db_type": "postgres", "db_container": "testdb", "db_name": "appdb"}'
+ENGINE=unknown run "an engine the runner cannot dump fails the run" fail
+grep -q 'NOT backed up' "$WORK/out" || { echo "FAIL - the unsupported engine was not reported"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

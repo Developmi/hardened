@@ -96,7 +96,7 @@ image-discovered Tier1 databases.
 | ---------------- | ------------------------------------------------------------------------------------ |
 | Entry point      | `ansible-playbook playbooks/l6/backup-engine.yml` (`make deploy-backup-engine`)      |
 | Orchestrator     | systemd, one unit pair per app + one Tier1 unit pair                                 |
-| Database dump    | `pg_dump` / `mysqldump` / `clickhouse-backup` executed inside the container          |
+| Database dump    | `pg_dump` / `mariadb-dump` or `mysqldump` / `clickhouse-backup` executed inside the container          |
 | Upload mechanism | restic `restic/restic:0.20.0` streaming (`restic backup --stdin`) → R2               |
 | Restic retention | `forget --prune` per app profile (daily/weekly/monthly)                              |
 | Notification     | Telegram on failure only                                                             |
@@ -158,6 +158,15 @@ without a matching container exits 0. PostgreSQL images are matched by name
 looks like another database (MySQL, MariaDB, MongoDB and similar) is named in the log as not
 covered by Tier1: it is protected only by an app profile with a `backup` section.
 
+### MySQL and MariaDB dumps
+
+The engine asks the container which client it has: `mariadb-dump` (the only one in MariaDB 11 images) or
+`mysqldump` (MySQL and older MariaDB). The dump runs with `--single-transaction`, so InnoDB tables are
+dumped from one consistent snapshot without locking them. The account defaults to `root` (not `postgres`)
+when the profile has no `db_user`; the password comes from `MYSQL_PWD` in the per-app credential file and
+never from a command line. `make test-backup-mysql` runs the real engine against MariaDB 11, MariaDB 10.11
+and MySQL 8.4 containers (CI runs it).
+
 ### What counts as a skipped backup
 
 A skip must never look like a success:
@@ -165,6 +174,7 @@ A skip must never look like a success:
 - A host that does not run the app's container exits 0 (host affinity). That is the only silent case.
 - A declared volume that is not mounted in the container is logged as `FAILED`, the other
   resources of the app are still backed up, and the run ends non-zero.
+- A declared database whose engine the runner cannot dump is logged as `FAILED` and fails the run.
 - A failing dump or tar stores no snapshot (`--stdin-from-command`) and fails the run.
 - A failed `backup-engine-<app>.service` or `backup-tier1.service` starts
   `backup-engine-failed@.service`, which runs `backup_alert_command` with one message argument.
@@ -448,7 +458,7 @@ Full disaster recovery procedures are documented in [`docs/operations/INCIDENT_R
    ```
 3. **Restore the database**:
    - **PostgreSQL**: `pg_restore -U <user> -d <db_name> <dump_file>`
-   - **MySQL**: `mysql -u <user> -p <db_name> < <dump_file>`
+   - **MySQL / MariaDB**: `gunzip -c <dump_file> | mariadb -u <user> -p <db_name>` (the `mysql` client on MySQL and on MariaDB images before 11; MariaDB 11 images ship only `mariadb`)
    - **SQLite**: Copy `.db` file to container volume
    - **Valkey**: Copy `dump.rdb` to `/data/` and restart the container
 4. **Verify app health**: Check the app's health endpoint (e.g., `curl -f http://localhost:<port>/health`).
