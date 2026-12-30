@@ -122,7 +122,7 @@ backup_clickhouse() {
 backup_db() {
   local engine="$1" db_name="$2" user="$3"
   case "$engine" in
-    pg_dump)
+    pg_dump|postgres|postgresql)
       # `--stdin-from-command` stores no snapshot when the dump fails (a plain pipe would save an
       # empty one and make the backup look healthy); the failure then ends the run non-zero.
       restic backup --stdin-from-command \
@@ -131,18 +131,25 @@ backup_db() {
         -- bash -o pipefail -c 'db_exec "$@" | gzip --rsyncable' _ \
         PGPASSWORD "$CONTAINER" pg_dump -U "$user" "$db_name"
       ;;
-    mysqldump)
+    mysqldump|mysql|mariadb)
+      # The client is chosen inside the container: MariaDB 11 images ship `mariadb-dump` and no
+      # `mysqldump`; MySQL and older MariaDB images ship `mysqldump`. `--single-transaction` takes a
+      # consistent InnoDB snapshot without locking the tables the app is writing to.
       restic backup --stdin-from-command \
         --stdin-filename "${APP}_${db_name}_${TIMESTAMP}.sql.gz" \
         --tag "db,mysql,${APP}" --host "$HOST" \
         -- bash -o pipefail -c 'db_exec "$@" | gzip --rsyncable' _ \
-        MYSQL_PWD "$CONTAINER" mysqldump -u "$user" "$db_name"
+        MYSQL_PWD "$CONTAINER" \
+        sh -c 'if command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump "$@"; else exec mysqldump "$@"; fi' _ \
+        --single-transaction -u "$user" "$db_name"
       ;;
     clickhouse-backup)
       backup_clickhouse "$db_name"
       ;;
     *)
-      log "skip: unsupported backup engine '$engine' for database '$db_name'"
+      # A declared database that no engine can dump is never a success.
+      log "FAILED: unsupported backup engine '$engine' for database '$db_name'; it was NOT backed up"
+      skipped=$((skipped + 1))
       ;;
   esac
 }
@@ -212,14 +219,15 @@ backup_volume() {
 }
 
 # ── Dispatch (rendered from the profile declaration) ──
+{% set _db_default_user = 'root' if ((_p.backup.method | default(_p.backup.db_type | default(''))) in ['mysqldump', 'mysql', 'mariadb'] or (_p.backup.db_type | default('')) in ['mysql', 'mariadb']) else 'postgres' %}
 {% if _p.backup.databases is defined %}
 {% for db in _p.backup.databases %}
-backup_db "{{ _p.backup.method | default('pg_dump') }}" "{{ db.db_name }}" "{{ db.user | default('postgres') }}"
+backup_db "{{ _p.backup.method | default(_p.backup.db_type | default('pg_dump')) }}" "{{ db.db_name }}" "{{ db.user | default(_db_default_user) }}"
 {% endfor %}
 {% elif _p.backup.method | default('') == 'sqlite' %}
 backup_sqlite "{{ _p.backup.db_path }}" "{{ _p.backup.retention_within | default('30d') }}"
 {% elif _p.backup.db_type | default('') in ['postgres', 'mysql', 'clickhouse'] %}
-backup_db "{{ _p.backup.method | default(_p.backup.db_type) }}" "{{ _p.backup.db_name }}" "{{ _p.backup.db_user | default('postgres') }}"
+backup_db "{{ _p.backup.method | default(_p.backup.db_type) }}" "{{ _p.backup.db_name }}" "{{ _p.backup.db_user | default(_db_default_user) }}"
 {% endif %}
 {% if _p.backup.volumes is defined %}
 {% for vol in _p.backup.volumes %}
