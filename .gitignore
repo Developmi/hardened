@@ -72,6 +72,8 @@ Caddyfile
 
 # SSH private and public keys
 *.pem
+# Public CA certificate, not a key: Cloudflare Authenticated Origin Pulls (checked by `make check-origin-pull-ca`)
+!roles/L4_networking/caddy/files/cloudflare-origin-pull-ca.pem
 *.pub
 id_rsa
 id_rsa.pub

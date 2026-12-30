@@ -46,7 +46,16 @@ ingress_services:
                                        # cloudflare_origin_certs in secrets.sops.yml
     target_group: brain                # required - routing filter (node group or ID)
     security_profile: public_waf       # required - MUST exist in ingress_security_profiles
-    tls_client_auth: cloudflare        # optional - enables Cloudflare Origin Pull mTLS
+    tls_client_auth: cloudflare        # optional - Cloudflare Authenticated Origin Pulls (mTLS). Off unless set per site.
+                                       # The CA (Authenticated Origin Pulls, NOT the Origin CA roots) ships with the role.
+                                       # Turn on Authenticated Origin Pulls for the zone in Cloudflare (SSL/TLS > Origin
+                                       # Server) BEFORE deploying it: Caddy then refuses every request without Cloudflare's
+                                       # client certificate. Try it on ONE site first (CHECK=1, then a real run).
+    # Response headers are emitted only when set per site; there is no default for these four:
+    # x_frame_options: DENY
+    # referrer_policy: strict-origin-when-cross-origin
+    # csp: "default-src 'self'"
+    # permissions_policy: "camera=(), microphone=(), geolocation=()"
     proxy_headers:
       standard: true                   # forward Host + X-Real-IP to the backend
       websocket: false                 # true = bypass WAF for WebSocket upgrades
