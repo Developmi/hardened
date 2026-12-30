@@ -153,7 +153,22 @@ render; a legacy `name` field is ignored.
 PostgreSQL, ClickHouse, and Redis/Valkey are protected with **no app
 declaration**: the host-level `backup-tier1.sh` runner discovers matching
 containers by image at backup time and streams logical dumps into restic. A host
-without a matching container exits 0.
+without a matching container exits 0. PostgreSQL images are matched by name
+(`postgres`, `pgvector`, `postgis`, `timescale`, `pgautoupgrade`); a container whose image
+looks like another database (MySQL, MariaDB, MongoDB and similar) is named in the log as not
+covered by Tier1: it is protected only by an app profile with a `backup` section.
+
+### What counts as a skipped backup
+
+A skip must never look like a success:
+
+- A host that does not run the app's container exits 0 (host affinity). That is the only silent case.
+- A declared volume that is not mounted in the container is logged as `FAILED`, the other
+  resources of the app are still backed up, and the run ends non-zero.
+- A failing dump or tar stores no snapshot (`--stdin-from-command`) and fails the run.
+- A failed `backup-engine-<app>.service` or `backup-tier1.service` starts
+  `backup-engine-failed@.service`, which runs `backup_alert_command` with one message argument.
+  `notify-telegram.sh`, installed by the engine on every backup host, accepts that single message.
 
 ### Target
 

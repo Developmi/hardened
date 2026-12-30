@@ -37,7 +37,7 @@ readonly TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 classify_image() {
   local image="${1,,}"
   case "$image" in
-    *postgres*)       printf 'postgres' ;;
+    *postgres*|*pgvector*|*postgis*|*timescale*|*pgautoupgrade*) printf 'postgres' ;;
     *clickhouse*)     printf 'clickhouse' ;;
     *redis*|*valkey*) printf 'valkey' ;;
     *)                printf '' ;;
@@ -48,13 +48,17 @@ classify_image() {
 # snapshot (a plain pipe would save an empty one and make the backup look healthy).
 dump_postgres() {
   local container="$1" user
+  # The dump runs inside the container with the credentials that container already has: a PGHOST
+  # inherited from its environment would turn the dump into a TCP login, and a server whose pg_hba asks
+  # for a password even on the local socket needs the container's own POSTGRES_PASSWORD (or its _FILE). The password is
+  # read inside the container (never from the host, never on a command line, CRED-003/004).
   # The superuser is the one the container was created with (POSTGRES_USER), never assumed to be "postgres".
   user="$(docker exec "$container" printenv POSTGRES_USER 2>/dev/null || true)"
   user="${TIER1_PG_USER:-${user:-postgres}}"
   restic backup --stdin-from-command \
     --stdin-filename "tier1_${container}_${TIMESTAMP}.sql.gz" \
     --tag "tier1,postgresql,${container}" --host "$HOST" \
-    -- bash -o pipefail -c 'docker exec -i "$1" pg_dumpall -U "$2" | gzip --rsyncable' _ "$container" "$user"
+    -- bash -o pipefail -c 'docker exec -i "$1" sh -c '"'"'if [ -z "${PGPASSWORD:-}" ]; then if [ -n "${POSTGRES_PASSWORD:-}" ]; then export PGPASSWORD="$POSTGRES_PASSWORD"; elif [ -r "${POSTGRES_PASSWORD_FILE:-}" ]; then PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; export PGPASSWORD; fi; fi; unset PGHOST PGHOSTADDR; exec pg_dumpall -U "$1"'"'"' _ "$2" | gzip --rsyncable' _ "$container" "$user"
 }
 
 # valkey_persistence_off prints "yes" only when the configuration shows persistence is off (`save` empty and
@@ -90,12 +94,18 @@ dump_valkey() {
     log "SKIP '$container': persistence is off (save empty, appendonly no); nothing on disk to back up"
     return 0
   fi
-  docker exec "$container" sh -c \
-    'valkey-cli SAVE 2>/dev/null || redis-cli SAVE 2>/dev/null || true' || true
+  local reply
+  reply="$(docker exec "$container" sh -c \
+    'valkey-cli SAVE 2>&1 || redis-cli SAVE 2>&1' 2>&1 || true)"
+  if [ "$reply" != "OK" ]; then
+    log "WARNING '$container': SAVE did not answer OK (${reply:-no answer}); the stored dump is the last one the server wrote itself"
+  fi
+  # `docker cp` reads through the Docker daemon, so the container's own user, capabilities and file modes
+  # cannot make the dump unreadable.
   restic backup --stdin-from-command \
     --stdin-filename "tier1_${container}_${TIMESTAMP}.rdb" \
     --tag "tier1,valkey,${container}" --host "$HOST" \
-    -- docker exec -i "$container" sh -c 'cat /data/dump.rdb'
+    -- bash -o pipefail -c 'docker cp "$1":/data/dump.rdb - | tar -xOf - dump.rdb' _ "$container"
 }
 
 dump_clickhouse() {
@@ -127,7 +137,14 @@ failed=0
 while IFS=' ' read -r name image <&3; do
   [ -n "${name:-}" ] || continue
   engine="$(classify_image "$image")"
-  [ -n "$engine" ] || continue
+  if [ -z "$engine" ]; then
+    # Not silent: a database Tier1 does not know is only protected by an app profile.
+    case "${image,,}" in
+      *mysql*|*mariadb*|*percona*|*mongo*|*cassandra*|*couchdb*|*influx*|*cockroach*)
+        log "NOTE: '$name' (image='$image') looks like a database that Tier1 does not back up; it needs an app profile with a backup section" ;;
+    esac
+    continue
+  fi
   found=$((found + 1))
   log "Tier1 discovered container '$name' (image='$image', engine='$engine')"
   # One failing database never hides the others: keep going, then end non-zero.

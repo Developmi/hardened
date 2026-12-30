@@ -7,6 +7,7 @@
 Description=Tier1 image-discovered database backup
 Documentation=man:restic(1)
 After=network-online.target docker.service
+OnFailure=backup-engine-failed@%n.service
 
 [Service]
 Type=oneshot

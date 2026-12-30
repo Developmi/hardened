@@ -8,6 +8,21 @@ status: active
 
 # Changelog
 
+## [9.9.3] - 2026-12-30
+
+### Fixed
+
+- The deploy-time resolution of a container's mounts no longer reads a broken `docker inspect --format` as "container absent". The template was missing its `{{end}}`, so every app was marked absent and its `/etc/restic/db-<app>.env` was never created. The template is fixed, and any `docker inspect` failure other than "No such object" now fails the deploy instead of skipping the app.
+- A container with several mounts is now resolved correctly at backup time: the mounts were printed on one line without a separator, so every mount after the first never matched and its volume was skipped.
+- A volume backup no longer fails on files that only their owner may read: the throwaway tar container keeps `--cap-drop ALL` and adds only `DAC_READ_SEARCH` (read access). The same change applies to the quiesced path.
+- A volume or ClickHouse archive that fails while it is being written no longer leaves a partial snapshot behind: both now use `--stdin-from-command`, like the database dumps.
+- Tier1 finds PostgreSQL images that do not have `postgres` in their name (`pgvector`, `postgis`, `timescale`, `pgautoupgrade`), and names a container whose image looks like an unsupported database instead of ignoring it.
+- Tier1 PostgreSQL dumps clear a `PGHOST` inherited from the container and use the container's own `POSTGRES_PASSWORD` or `POSTGRES_PASSWORD_FILE` (read inside the container, never on a command line), so a server that asks for a password even on its local socket can be dumped.
+- Tier1 Valkey dumps are read with `docker cp`, so the container's user, capabilities and file modes cannot make the dump unreadable, and a `SAVE` that does not answer `OK` is logged instead of swallowed.
+- A declared volume that is not mounted in the container now fails the run (the other resources are still backed up) instead of being skipped with exit 0.
+- A failed `backup-tier1.service` now raises the same failure alert as the per-app units.
+- `notify-telegram.sh` is installed by the engine on every backup host (it was only installed by the stack-backup path) and accepts a single message argument, which is what `backup_alert_command` passes. The three-argument summary form is unchanged. The message is now URL-encoded.
+
 ## [9.9.2] - 2026-12-28
 
 ### Fixed

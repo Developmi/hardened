@@ -45,11 +45,13 @@
         trap _backup_quiesce_cleanup EXIT
         docker pause "$container"
         _backup_quiesce_paused=1
-        docker run --rm --security-opt no-new-privileges:true --cap-drop ALL \
-          -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data . \
-          | restic backup --stdin \
-              --stdin-filename "${app}_${volume}_${timestamp}.tar.gz" \
-              --tag "volume,${app}" --host "$(hostname -s)"
+        # DAC_READ_SEARCH lets root read files only their owner may read; --stdin-from-command
+        # stores no snapshot when the tar fails.
+        restic backup --stdin-from-command \
+          --stdin-filename "${app}_${volume}_${timestamp}.tar.gz" \
+          --tag "volume,${app}" --host "$(hostname -s)" \
+          -- docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
+            -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data .
         docker unpause "$container"
         _backup_quiesce_paused=0
         trap - EXIT

@@ -8,7 +8,8 @@
 #   * resolve the real container and volume at runtime via `docker inspect`;
 #     never string-build a volume name (literal external vs project-prefixed);
 #   * absent container -> exit 0 (host affinity, D6);
-#   * unmatched mount_path -> skip + log, never fail (D5);
+#   * unmatched mount_path -> logged, the other resources are still backed up, and the run ends
+#     non-zero: a declared resource that was not backed up never looks like a success (D5);
 #   * dump -> docker pause -> tar -> docker unpause via the quiesce library
 #     (D12), with an EXIT trap guaranteeing the unpause;
 #   * stream payloads into restic (`--stdin`); never `aws s3 cp` (ENGINE-005).
@@ -83,12 +84,14 @@ resolve_volume() {
     [ -n "$line" ] || continue
     name="${line%% *}"
     dest="${line#* }"
+    # A bind mount has no volume name: there is no named volume to hand to docker.
+    [ -n "$name" ] || continue
     if [ "$dest" = "$mount_path" ]; then
       printf '%s' "$name"
       return 0
     fi
   done < <(docker inspect "$container" \
-      --format '{% raw %}{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}{% endraw %}' \
+      --format '{% raw %}{{range .Mounts}}{{.Name}} {{.Destination}}{{"\n"}}{{end}}{% endraw %}' \
       2>/dev/null | tr -d '\r')
   return 1
 }
@@ -110,11 +113,10 @@ backup_clickhouse() {
     docker exec "$CONTAINER" clickhouse-client --query \
       "BACKUP DATABASE ${db_name} TO Disk('backups', '${stamp}')"
   fi
-  docker exec -i "$CONTAINER" sh -c \
-    'tar -C /var/lib/clickhouse/backups -czf - .' \
-    | restic backup --stdin \
-        --stdin-filename "${stamp}.tar.gz" \
-        --tag "db,clickhouse,${APP}" --host "$HOST"
+  restic backup --stdin-from-command \
+    --stdin-filename "${stamp}.tar.gz" \
+    --tag "db,clickhouse,${APP}" --host "$HOST" \
+    -- docker exec -i "$CONTAINER" sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
 }
 
 backup_db() {
@@ -179,19 +181,26 @@ backup_sqlite() {
   restic forget --tag "$APP" --host "$HOST" --group-by host,tags --keep-within "$within" --prune
 }
 
+# The tar container drops every capability except DAC_READ_SEARCH: root without it cannot read a file
+# that only its owner may read (an app's key or config), and the archive would silently miss it.
+# `--stdin-from-command` stores no snapshot when the tar fails (a plain pipe would save a partial one).
 backup_volume_live() {
   local volume="$1"
-  docker run --rm --security-opt no-new-privileges:true --cap-drop ALL \
-    -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data . \
-    | restic backup --stdin \
-        --stdin-filename "${APP}_${volume}_${TIMESTAMP}.tar.gz" \
-        --tag "volume,${APP}" --host "$HOST"
+  restic backup --stdin-from-command \
+    --stdin-filename "${APP}_${volume}_${TIMESTAMP}.tar.gz" \
+    --tag "volume,${APP}" --host "$HOST" \
+    -- docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
+      -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data .
 }
+
+# A declared volume that could not be backed up is counted here and ends the run non-zero.
+skipped=0
 
 backup_volume() {
   local mount_path="$1" consistency="$2" volume
   if ! volume="$(resolve_volume "$CONTAINER" "$mount_path")"; then
-    log "skip: no volume mounted at '$mount_path' on '$CONTAINER'"
+    log "FAILED: no volume mounted at '$mount_path' on '$CONTAINER'; it was NOT backed up"
+    skipped=$((skipped + 1))
     return 0
   fi
   log "volume '$volume' mounted at '$mount_path' (consistency=$consistency)"
@@ -220,4 +229,8 @@ backup_volume "{{ vol.mount_path }}" "{{ vol.consistency | default('live') }}"
 backup_volume_live "{{ _p.backup.volume_name }}"
 {% endif %}
 
+if [ "$skipped" -gt 0 ]; then
+  log "completed with $skipped declared volume(s) NOT backed up"
+  exit 1
+fi
 log "completed"

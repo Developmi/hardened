@@ -13,13 +13,13 @@ mkdir -p "$WORK/bin"
 PG_PROFILE='{"method": "pg_dump", "db_type": "postgres", "db_container": "testdb", "db_user": "appuser", "db_name": "appdb", "db_auth": "socket"}'
 render() {
     "$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$TEMPLATE" "$1" <<'PY'
-import sys, json, jinja2
+import os, sys, json, jinja2
 tpl = jinja2.Template(open(sys.argv[1]).read(), keep_trailing_newline=True)
 print(tpl.render(
     _app_name="testapp",
     _p={"backup": json.loads(sys.argv[2])},
     restic_appdata_repo_url="local:repo",
-    backup_engine_quiesce_lib="/nonexistent",
+    backup_engine_quiesce_lib=os.environ.get("QUIESCE_LIB", "/nonexistent"),
     backup_tar_image="stub",
 ))
 PY
@@ -32,16 +32,45 @@ engine engine "$PG_PROFILE"
 cat >"$WORK/bin/docker" <<'S'
 #!/usr/bin/env bash
 case "$1" in
-    inspect) [ -n "${STUB_VALKEY_CMD:-}" ] && printf '%s\n' "$STUB_VALKEY_CMD"; exit 0 ;;
-    ps) [ -n "${STUB_TIER1:-}" ] && printf 'testdb postgres:17-alpine\ncache valkey/valkey:8-alpine\n'; exit 0 ;;
+    inspect)
+        if [[ "$*" == *".Mounts"* ]]; then
+            # Like docker: a --format template with an unclosed {{range}} is an error, and without
+            # {{"\n"}} the entries are glued together on one line.
+            fmt="${*: -1}"
+            [ "$(grep -o '{{range' <<<"$fmt" | wc -l)" -eq "$(grep -o '{{end}}' <<<"$fmt" | wc -l)" ] \
+                || { echo "template parsing error: unexpected EOF" >&2; exit 1; }
+            sep=''; [[ "$fmt" == *'{{"\n"}}'* ]] && sep=$'\n'
+            while IFS= read -r m; do [ -n "$m" ] && printf '%s%s' "$m" "$sep"; done <<<"${STUB_MOUNTS:-}"
+            exit 0
+        fi
+        [ -n "${STUB_VALKEY_CMD:-}" ] && printf '%s\n' "$STUB_VALKEY_CMD"; exit 0 ;;
+    ps) [ -n "${STUB_TIER1:-}" ] && printf 'testdb postgres:17-alpine\ncache valkey/valkey:8-alpine\n'
+        [ -n "${STUB_PGVECTOR:-}" ] && printf 'vecdb pgvector/pgvector:pg17\n'
+        [ -n "${STUB_MONGO:-}" ] && printf 'docs mongo:7\n'
+        exit 0 ;;
+    pause|unpause) echo "$1" >>"$STUB_REPO/pause-log"; exit 0 ;;
+    run)
+        # The tar container: root cannot read a file only its owner may read unless DAC_READ_SEARCH is added.
+        [ -n "${STUB_TAR_FAIL:-}" ] && { echo "tar: boom" >&2; exit 1; }
+        if [ -n "${STUB_RESTRICTED:-}" ] && [[ "$*" == *"--cap-drop ALL"* ]] && [[ "$*" != *"--cap-add DAC_READ_SEARCH"* ]]; then
+            echo "tar: can't open './config': Permission denied" >&2; exit 1
+        fi
+        for a in "$@"; do case "$a" in *:/data:ro) echo "TAR:${a%%:*}" ;; esac; done; exit 0 ;;
+    cp)
+        [ -n "${STUB_NO_RDB:-}" ] && { echo "Error: No such container:path" >&2; exit 1; }
+        d="$(mktemp -d)"; echo RDBDATA >"$d/dump.rdb"; tar -C "$d" -cf - dump.rdb; rm -rf "$d"; exit 0 ;;
     exec)
         case "$*" in
             *python3*) while [ "$1" != python3 ]; do shift; done; shift; exec python3 "$@" ;;
             *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
-            *pg_dumpall*) [[ "$*" == *"-U appuser"* ]] || { echo 'pg_dumpall: role does not exist' >&2; exit 1; }
+            *pg_dumpall*) [[ "$*" == *"_ appuser"* ]] || { echo 'pg_dumpall: role does not exist' >&2; exit 1; }
+                          # A PGHOST inherited from the container environment makes the dump log in over TCP.
+                          if [ -n "${STUB_PGHOST:-}" ] && [[ "$*" != *"unset PGHOST"* ]]; then echo "fe_sendauth: no password supplied" >&2; exit 1; fi
+                          # A server that asks for a password even locally needs the container's POSTGRES_PASSWORD.
+                          if [ -n "${STUB_PG_PASSWORD_AUTH:-}" ] && [[ "$*" != *'POSTGRES_PASSWORD'* ]]; then echo "fe_sendauth: no password supplied" >&2; exit 1; fi
                           echo "CREATE TABLE t (id int);"; exit 0 ;;
             *"CONFIG GET"*) printf '%b' "${STUB_VALKEY_CONFIG:-}"; exit 0 ;;
-            *dump.rdb*) [ -n "${STUB_NO_RDB:-}" ] && { echo "cat: can't open '/data/dump.rdb'" >&2; exit 1; }; echo RDBDATA; exit 0 ;;
+            *"valkey-cli SAVE"*) if [ -n "${STUB_SAVE_FAIL:-}" ]; then echo "NOAUTH Authentication required."; else echo OK; fi; exit 0 ;;
             *valkey-cli*) exit 0 ;;
             *pg_dump*) if [ -n "${STUB_EXPECT_PWD:-}" ] && [[ "$*" != *"-e PGPASSWORD"* ]]; then echo "credential not forwarded" >&2; exit 1; fi
                        if [ -n "${STUB_DUMP_FAIL:-}" ]; then echo "pg_dump: role does not exist" >&2; exit 1; fi
@@ -167,6 +196,81 @@ t1 "a Valkey that persists and needs a password still fails when it cannot be du
 t1 "a Valkey with only appendonly off is not skipped" fail no \
     STUB_VALKEY_CONFIG="$NOAUTH" STUB_NO_RDB=1 STUB_VALKEY_CMD='["valkey-server","--appendonly","no"]'
 t1 "a Valkey that persists is dumped" ok no STUB_VALKEY_CONFIG='save\n3600 1\nappendonly\nno\n'
+
+# Tier1 finds a pgvector database, and reaches PostgreSQL servers that ask for a password or inherit PGHOST.
+t1 "a pgvector database is found and dumped" ok no STUB_PGVECTOR=1
+grep -q 'tier1,postgresql,vecdb' "$WORK/repo/backup-log" || { echo "FAIL - the pgvector container was not stored"; fail=1; }
+t1 "a dump survives a PGHOST inherited from the container" ok no STUB_PGHOST=1
+t1 "a server that asks for a password locally is dumped with the container's own password" ok no STUB_PG_PASSWORD_AUTH=1
+t1 "a database Tier1 does not know is reported, not silent" ok no STUB_MONGO=1
+grep -q "NOTE: 'docs'" "$WORK/out" || { echo "FAIL - an unsupported database image was not reported"; fail=1; }
+t1 "a failed Valkey SAVE is reported in the log" ok no STUB_SAVE_FAIL=1 STUB_VALKEY_CONFIG='save\n3600 1\nappendonly\nno\n'
+grep -q 'SAVE did not answer OK' "$WORK/out" || { echo "FAIL - a failed SAVE was swallowed"; fail=1; }
+t1 "a Valkey dump the container user cannot read is still stored (read through the daemon)" ok no STUB_VALKEY_CONFIG='save\n3600 1\nappendonly\nno\n'
+grep -q 'RDBDATA' "$WORK/repo/snapshot" || { echo "FAIL - the Valkey dump was not stored"; fail=1; }
+
+# Volumes: several mounts on one container, a file only its owner can read, and every failure mode.
+QL="$WORK/quiesce.sh"
+"$ROOT/tools/bin/uv" run --locked --project "$ROOT" python -I - "$ROOT/roles/L6_runtime/backup/tasks/quiesce.yml" "$QL" <<'PY'
+import sys, yaml, jinja2
+task = yaml.safe_load(open(sys.argv[1]))[0]
+open(sys.argv[2], "w").write(jinja2.Template(task["ansible.builtin.copy"]["content"], keep_trailing_newline=True).render(backup_tar_image="stub"))
+PY
+VOLS='{"volumes": [{"mount_path": "/export"}, {"mount_path": "/config", "consistency": "quiesce"}]}'
+QUIESCE_LIB="$QL" engine vols "$VOLS"
+MOUNTS=$'vol_a /export\nvol_b /config'
+vrun() { # vrun <label> <ok|fail> <snapshots expected in backup-log> [env...]
+    local label="$1" want="$2" count="$3" rc n; shift 3
+    rm -rf "$WORK/repo"; mkdir -p "$WORK/repo"
+    env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" "$@" bash "$WORK/vols.sh" >"$WORK/out" 2>&1
+    rc=$?
+    n=$([ -e "$WORK/repo/backup-log" ] && wc -l <"$WORK/repo/backup-log" || echo 0)
+    if { [ "$want" = ok ] && [ "$rc" -ne 0 ]; } || { [ "$want" = fail ] && [ "$rc" -eq 0 ]; } || [ "$n" -ne "$count" ]; then
+        echo "FAIL - $label (exit $rc, $n snapshot(s), wanted $want and $count)"; sed 's/^/       /' "$WORK/out"; fail=1
+    else
+        echo "ok   - $label"
+    fi
+}
+vrun "every declared volume of a container with several mounts is stored" ok 2 STUB_MOUNTS="$MOUNTS"
+for v in vol_a vol_b; do
+    grep -q "testapp_${v}_" "$WORK/repo/backup-log" || { echo "FAIL - volume $v was not stored under its own name"; fail=1; }
+done
+vrun "a volume behind a file only its owner can read is stored" ok 2 STUB_MOUNTS="$MOUNTS" STUB_RESTRICTED=1
+vrun "a declared volume that is not mounted fails the run, the others are still stored" fail 1 STUB_MOUNTS=$'vol_a /export'
+grep -q 'NOT backed up' "$WORK/out" || { echo "FAIL - the skipped volume was not reported as not backed up"; fail=1; }
+vrun "a bind mount is not taken for a volume" fail 1 STUB_MOUNTS=$' /config\nvol_a /export'
+vrun "a failing tar fails the run" fail 1 STUB_MOUNTS="$MOUNTS" STUB_TAR_FAIL=1
+[ ! -e "$WORK/repo/snapshot" ] || { echo "FAIL - a failed tar was kept as a snapshot"; fail=1; }
+QUIESCE_LIB="$QL" engine vols '{"volumes": [{"mount_path": "/config", "consistency": "quiesce"}]}'
+vrun "a failing quiesced tar fails the run" fail 1 STUB_MOUNTS="$MOUNTS" STUB_TAR_FAIL=1
+[ ! -e "$WORK/repo/snapshot" ] || { echo "FAIL - a failed quiesced tar was kept as a snapshot"; fail=1; }
+[ "$(grep -c . "$WORK/repo/pause-log" 2>/dev/null)" = 2 ] && [ "$(tail -1 "$WORK/repo/pause-log")" = unpause ] \
+    || { echo "FAIL - a failed quiesced tar did not leave the container unpaused"; fail=1; }
+
+# The deploy-time inspect uses the same --format: one entry per line and a closed {{range}}.
+RESOLVE="$ROOT/roles/L6_runtime/backup/tasks/resolve.yml"
+grep -F -- '{{range .Mounts}}' "$RESOLVE" | grep -qF '{{end}}' || { echo "FAIL - resolve.yml: the {{range}} is not closed"; fail=1; }
+grep -F -- '{{range .Mounts}}' "$RESOLVE" | grep -qF '{{"\n"}}' || { echo "FAIL - resolve.yml: mounts are not one per line"; fail=1; }
+
+# Failures must reach someone: Tier1 raises the failure alert, the engine installs the notifier, and a single
+# message argument is sent as it is.
+grep -q '^OnFailure=backup-engine-failed@%n.service' "$ROOT/roles/L6_runtime/backup/templates/backup-tier1.service.j2" \
+    || { echo "FAIL - a failed Tier1 run raises no alert"; fail=1; }
+grep -q 'notify-telegram.sh' "$ROOT/roles/L6_runtime/backup/tasks/engine.yml" \
+    || { echo "FAIL - the engine does not install the notifier"; fail=1; }
+cat >"$WORK/bin/curl" <<'S'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$STUB_REPO/curl-args"
+S
+chmod +x "$WORK/bin/curl"
+printf 'TELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=1\n' >"$WORK/env"
+sed "s#/etc/restic/env#$WORK/env#" "$ROOT/roles/L6_runtime/backup/files/notify-telegram.sh" >"$WORK/notify.sh"
+rm -rf "$WORK/repo"; mkdir -p "$WORK/repo"
+env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" bash "$WORK/notify.sh" "backup failed on host1: unit.service" >/dev/null 2>&1
+grep -q 'text=❌ backup failed on host1: unit.service' "$WORK/repo/curl-args" || { echo "FAIL - a single-message alert was not sent as the message"; fail=1; }
+env PATH="$WORK/bin:$PATH" STUB_REPO="$WORK/repo" bash "$WORK/notify.sh" host1 OK 3 >/dev/null 2>&1
+grep -q 'volumes: OK (3 snapshots)' "$WORK/repo/curl-args" || { echo "FAIL - the three-argument summary changed"; fail=1; }
+: >"$WORK/env"
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

@@ -5,7 +5,7 @@
 # db_type none/custom, rejects shell-metacharacter profile paths before render,
 # asserts the rendered runner is executable (0755), and proves the runtime
 # resolution contract with a stubbed docker: absent container -> exit 0, volume
-# mount_path mismatch -> skip+log (D5/D6, ENGINE-003/004).
+# mount_path mismatch -> logged and the run fails (D5/D6, ENGINE-003/004).
 - name: Verify Backup Profile Integration (BPI) + Unified Engine
   hosts: all
   gather_facts: true
@@ -256,7 +256,7 @@
     # ---------------------------------------------------------------------------
     # RUNTIME RESOLUTION (tasks 2.1): stub docker + restic, run the REAL runner.
     #   absent container -> exit 0 (ENGINE-004/D6)
-    #   volume mount_path mismatch -> skip + log (ENGINE-003/D5)
+    #   volume mount_path mismatch -> logged, run fails (ENGINE-003/D5)
     # ---------------------------------------------------------------------------
     - name: "GIVEN: Create the stub bin directory"
       ansible.builtin.file:
@@ -278,6 +278,7 @@
           log_dir="{{ shim_dir }}"
           printf 'docker %s\n' "$*" >> "$log_dir/docker.log"
           if [ ! -f "$log_dir/container-present" ]; then
+            echo "Error: No such object: ${2:-}" >&2
             exit 1
           fi
           case "$1" in
@@ -353,6 +354,15 @@
           log_dir="{{ shim_dir }}"
           printf 'restic %s\n' "$*" >> "$log_dir/restic.log"
           cat >/dev/null 2>&1 || true
+          # Like restic, `--stdin-from-command -- docker ...` runs the command and fails when it fails
+          # (a volume tar that aborts must fail the run). Other commands are only recorded.
+          if [ "$1" = backup ] && [[ " $* " == *" --stdin-from-command "* ]]; then
+            args=("$@")
+            while [ -n "${args[0]:-}" ] && [ "${args[0]}" != -- ]; do args=("${args[@]:1}"); done
+            if [ "${args[1]:-}" = docker ]; then
+              "${args[@]:1}" >/dev/null 2>&1 || exit 1
+            fi
+          fi
           case "$1" in
             snapshots)
               printf '[{"short_id":"abc12345","id":"abc12345","time":"2026-09-10T00:00:00Z"}]\n'
@@ -450,14 +460,14 @@
       changed_when: false
       failed_when: false
 
-    - name: "THEN: Volume mismatch is skipped and logged, run still exits 0 (ENGINE-003/D5)"
+    - name: "THEN: Volume mismatch is logged and fails the run, so it never looks like a success (ENGINE-003/D5)"
       ansible.builtin.assert:
         that:
-          - engine_mismatch_run.rc == 0
+          - engine_mismatch_run.rc != 0
           - "'no volume mounted at' in (engine_mismatch_run.stderr | default(''))"
           - "'/app/data' in (engine_mismatch_run.stderr | default(''))"
-        fail_msg: "Runner did not skip+log an unmatched mount_path (rc={{ engine_mismatch_run.rc }})"
-        success_msg: "Unmatched mount_path -> skip+log, run continues"
+        fail_msg: "Runner did not log and fail on an unmatched mount_path (rc={{ engine_mismatch_run.rc }})"
+        success_msg: "Unmatched mount_path -> logged, the run fails"
 
     - name: "THEN: The declared DB was still dumped and streamed to restic"
       ansible.builtin.command:
@@ -789,10 +799,11 @@
       changed_when: false
       failed_when: false
 
-    - name: "THEN: Undeclared and unmatched volumes are never tarred (TIER-002)"
+    - name: "THEN: Undeclared and unmatched volumes are never tarred, and the unmatched one fails the run (TIER-002)"
       ansible.builtin.assert:
         that:
-          - tier2_run.rc == 0
+          - tier2_run.rc != 0
+          - "'no volume mounted at' in (tier2_run.stderr | default(''))"
           - "'volume,chatwoot' not in tier2_restic_log.stdout"
           - "'undeclared_vol' not in tier2_restic_log.stdout"
         fail_msg: >-
