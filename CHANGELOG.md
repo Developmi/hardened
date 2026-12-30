@@ -8,6 +8,18 @@ status: active
 
 # Changelog
 
+## [9.9.5] - 2026-12-30
+
+### Fixed
+
+- `tls_client_auth: cloudflare` works on a clean checkout. The role ships Cloudflare's Authenticated Origin Pulls CA (a public certificate, tracked with a narrow `.gitignore` exception); before, the file was missing and the deploy failed at the certs step.
+- The placeholder example pointed at the Origin CA roots (`origin_ca_*_root.pem`), which sign origin server certificates and would have made every Cloudflare connection fail. It is removed.
+
+### Added
+
+- `make check-origin-pull-ca` (part of `make lint`) and a preflight in the certs tasks: the CA must be the official one (pinned SHA-256), a real certificate, and valid for at least 30 more days, or the run stops with a clear message.
+- The ingress example documents that Authenticated Origin Pulls must be enabled in Cloudflare first, that it is worth trying on one site, and that `tls_client_auth`, `csp`, `referrer_policy` and `permissions_policy` are only emitted when set per site.
+
 ## [9.9.4] - 2026-12-30
 
 ### Fixed

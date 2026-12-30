@@ -123,6 +123,21 @@
 # ------------------------------------------------------------------------------
 # CLOUDFLARE ORIGIN PULL CA BUNDLE
 # ------------------------------------------------------------------------------
+- name: SC-8/SC-13 | Preflight - the Origin Pull CA is Cloudflare's Authenticated Origin Pulls CA, current
+  ansible.builtin.command:
+    cmd: "{{ role_path }}/../../../scripts/check-origin-pull-ca.sh {{ role_path }}/files/cloudflare-origin-pull-ca.pem"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  changed_when: false
+  check_mode: false
+  when: >-
+    ingress_services
+    | selectattr('tls_client_auth', 'defined')
+    | selectattr('tls_client_auth', 'equalto', 'cloudflare')
+    | list | length > 0
+  tags: [l4-networking, certs, nist, sc-8, sc-13]
+
 - name: SC-8/SC-13 | Deploy Cloudflare Origin Pull CA bundle (only to nodes that need it)
   ansible.builtin.copy:
     src: cloudflare-origin-pull-ca.pem
