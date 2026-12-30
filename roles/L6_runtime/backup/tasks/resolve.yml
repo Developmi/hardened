@@ -29,10 +29,14 @@
       - inspect
       - "{{ _engine_container }}"
       - --format
-      - "{% raw %}{{range .Mounts}}{{.Name}} {{.Destination}}{% endraw %}"
+      - '{% raw %}{{range .Mounts}}{{.Name}} {{.Destination}}{{"\n"}}{{end}}{% endraw %}'
   register: _engine_mounts
   changed_when: false
-  failed_when: false
+  # A container that is not on this host is host affinity (D6). Any other failure, such as a broken
+  # --format template, must not be read as "container absent": it would skip the whole app silently.
+  failed_when:
+    - _engine_mounts.rc | default(0) != 0
+    - "'No such' not in (_engine_mounts.stderr | default(''))"
   when: _engine_docker_cli.stat.exists | default(false)
   tags: [l6-runtime, backup, backup_engine]
 
@@ -69,7 +73,7 @@
   when:
     - _engine_docker_cli.stat.exists | default(false)
     - (_engine_mounts.rc | default(1)) == 0
-    - (_engine_mounts.stdout | default('')) is search(item.mount_path)
+    - (_engine_mounts.stdout | default('')) is search('(?m) ' ~ (item.mount_path | regex_escape) ~ '$')
   tags: [l6-runtime, backup, backup_engine]
 
 - name: "Resolve | Log unmatched mount_path skip (D5)"
@@ -83,5 +87,5 @@
   when:
     - _engine_docker_cli.stat.exists | default(false)
     - (_engine_mounts.rc | default(1)) == 0
-    - (_engine_mounts.stdout | default('')) is not search(item.mount_path)
+    - (_engine_mounts.stdout | default('')) is not search('(?m) ' ~ (item.mount_path | regex_escape) ~ '$')
   tags: [l6-runtime, backup, backup_engine]

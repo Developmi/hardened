@@ -27,6 +27,17 @@
   ansible.builtin.include_tasks: quiesce.yml
   tags: [l6-runtime, backup, backup_engine]
 
+# The failure alert (backup_alert_command) may call this notifier, so the engine path installs it too
+# and does not depend on the stack-backup path having run on the host.
+- name: "Engine | Deploy the Telegram notifier used by failure alerts"
+  ansible.builtin.copy:
+    src: notify-telegram.sh
+    dest: /usr/local/bin/notify-telegram.sh
+    mode: "0755"
+    owner: root
+    group: root
+  tags: [l6-runtime, backup, backup_engine]
+
 - name: "Engine | Optionally install the pinned restic binary (D3)"
   ansible.builtin.include_tasks: install.yml
   when: backup_engine_install_restic | default(false) | bool
