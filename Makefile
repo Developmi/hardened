@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files check-origin-pull-ca check-crowdsec-trusted ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files check-origin-pull-ca check-crowdsec-trusted check-caddy-rate-limit ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -606,7 +606,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-caddy-rate-limit check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -680,6 +680,9 @@ check-public-addresses: ## Fail when a tracked file carries a bare address outsi
 
 check-origin-pull-ca: ## Self-test: the tracked Cloudflare Authenticated Origin Pulls CA is the official one, and wrong, placeholder or expiring files are refused
 	@bash tests/origin-pull-ca/run.sh
+
+check-caddy-rate-limit: ## Self-test: rate limit exclusions only skip GET/HEAD on static prefixes, unsafe patterns are refused, defaults render unchanged
+	@bash tests/caddy-rate-limit/run.sh
 
 check-crowdsec-trusted: ## Self-test: the admin range is never banned by CrowdSec, held bans are purged, the range can be narrowed
 	@bash tests/crowdsec-trusted/run.sh

@@ -13,6 +13,15 @@ caddy_trusted_proxies: "{{ cloudflare_ip_ranges }}"
 # keeps Caddy's default (X-Forwarded-For). Behind Cloudflare use [CF-Connecting-IP].
 caddy_client_ip_headers: []
 
+# Key of the shared rate limit snippet (profiles without their own rate_limit). The default keeps one
+# bucket per TCP peer, which behind Cloudflare means every visitor shares the bucket of the proxy.
+# Behind Cloudflare set "{client_ip}" together with caddy_client_ip_headers: [CF-Connecting-IP].
+caddy_rate_limit_key: "{remote_host}"
+
+# Header names with underscores Caddy accepts (they are dropped by default, a proxy-safe choice).
+# Example: [x_api_key]. Empty keeps Caddy's default.
+caddy_expected_underscore_headers: []
+
 # Server-wide connection timeouts (all sites on this host). Any of read_body,
 # read_header, write, idle; empty keeps Caddy's defaults. Slowloris protection.
 caddy_server_timeouts: {}

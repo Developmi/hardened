@@ -70,6 +70,8 @@ ingress_services:
     # waf_extra_directives:              # appended to this site's own WAF snippet
     #   - SecRequestBodyLimit 29360128
     # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}
+    #   exclude_paths (optional): GET/HEAD to these static paths skip the limit, e.g. ["/assets/*", "/favicon.ico"].
+    #   Only folder prefixes or exact files are accepted; "*.js" style patterns are refused (they would bypass the limit).
     # encode: [zstd, gzip]
     # body_guard:                        # runs before the WAF reads any body, in one route
     #   content_types: [multipart/form-data, application/x-www-form-urlencoded]  # others with a body get 415
