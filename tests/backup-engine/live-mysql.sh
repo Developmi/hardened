@@ -18,7 +18,7 @@ MARIADB_11="$(grep -o 'mariadb:11[^}]*' "$ROOT/apps/mariadb/docker-compose.yml" 
 IMAGES=("$MARIADB_11" "mariadb:10.11" "mysql:8.4")
 
 "$ROOT/tools/bin/uv" run --locked --project "$ROOT" python -I - "$TEMPLATE" "$CONTAINER" <<'PY' \
-    | sed "s#/etc/restic/env#$WORK/env#g; s#/etc/restic/db-testapp.env#$WORK/db.env#g" >"$WORK/engine.sh"
+    | sed "s#/etc/restic/env#$WORK/env#g; s#/etc/restic/db-testapp.env#$WORK/db.env#g; s#/run/hardened-backup.lock#$WORK/backup.lock#g" >"$WORK/engine.sh"
 import sys, json, jinja2
 tpl = jinja2.Template(open(sys.argv[1]).read(), keep_trailing_newline=True)
 print(tpl.render(

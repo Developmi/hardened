@@ -96,6 +96,9 @@
     # Cloudflare real IP restoration (trusted_proxies)
     servers {
         trusted_proxies static {{ caddy_trusted_proxies | join(' ') }}
+{% if caddy_expected_underscore_headers | length > 0 %}
+        expected_underscore_headers {{ caddy_expected_underscore_headers | join(' ') }}
+{% endif %}
 {% if caddy_client_ip_headers | length > 0 %}
         client_ip_headers {{ caddy_client_ip_headers | join(' ') }}
 {% endif %}
@@ -194,7 +197,7 @@
 (rate_limiting) {
     rate_limit {
         zone default {
-            key {remote_host}
+            key {{ caddy_rate_limit_key }}
             events 100
             window 1m
         }
@@ -242,6 +245,21 @@
 {% if svc.rate_limit is defined %}
 rate_limit {
     zone {{ svc.rate_limit.zone }} {
+{% if svc.rate_limit.exclude_paths | default([]) | length > 0 %}
+{% set _ex = [] %}
+{% for _p in svc.rate_limit.exclude_paths %}
+{% if _p.endswith('/*') %}
+{% set _ = _ex.append("{http.request.uri.path}.startsWith('" ~ _p[:-1] ~ "')") %}
+{% else %}
+{% set _ = _ex.append("{http.request.uri.path} == '" ~ _p ~ "'") %}
+{% endif %}
+{% endfor %}
+        # Only GET/HEAD on these static paths skip the limit; every other request stays limited.
+        # Encoded dots, slashes or backslashes and doubled slashes are never treated as static.
+        match {
+            expression `!({http.request.method} in ['GET','HEAD'] && ({{ _ex | join(' || ') }}) && !{http.request.uri.path}.matches('(?i)(\\.\\.|%2e|%2f|%5c|//)'))`
+        }
+{% endif %}
         key {{ svc.rate_limit.key | default('{client_ip}') }}
         events {{ svc.rate_limit.events }}
         window {{ svc.rate_limit.window | default('1m') }}

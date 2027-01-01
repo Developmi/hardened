@@ -73,6 +73,9 @@ services:
       - '--storage.path=/var/lib/alloy/data'
     environment:
       - ALLOY_INSTANCE={{ inventory_hostname }}
+{% if observability_remote_loki_user | default('') | length > 0 %}
+      - REMOTE_LOKI_PASSWORD=${REMOTE_LOKI_PASSWORD}
+{% endif %}
     read_only: true
     security_opt:
       - no-new-privileges:true

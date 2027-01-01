@@ -1319,6 +1319,7 @@ per-host timers on muscle, remote dump over the tailnet, or DB placement.
 - [INCIDENT_RESPONSE_DR.md](../operations/INCIDENT_RESPONSE_DR.md) - Incident response and disaster recovery procedures
 - [COMPATIBILITY.md](COMPATIBILITY_MATRIX.md) - Tested OS and architecture support matrix
 - [VERSION_PINS.md](../operations/VERSION_PINS.md) - Version pinning strategy
+- [OPERATOR_OPTIONS.md](../security/OPERATOR_OPTIONS.md) - Optional settings and operating practices (rate limit, backups, host, logs)
 - [ONBOARDING.md](../project/ONBOARDING.md) - Operator onboarding guide
 - [EMERGENCY_ACCESS.md](EMERGENCY_ACCESS.md) - Console/rescue recovery procedures
 - [GLOSSARY.md](../GLOSSARY.md) - Terminology definitions

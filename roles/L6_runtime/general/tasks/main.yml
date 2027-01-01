@@ -156,14 +156,39 @@
     state: present
   tags: [l6-runtime, docker, compose]
 
+- name: Validate the Docker cleanup schedule
+  ansible.builtin.assert:
+    that:
+      - docker_prune_until is match('^[0-9]+h$')
+      - docker_prune_minute | string is match('^[0-9*/,-]+$')
+      - docker_prune_hour | string is match('^[0-9*/,-]+$')
+      - docker_prune_weekday | string is match('^[0-9*/,-]+$')
+    fail_msg: >-
+      docker_prune_until must be a number of hours such as 168h, and docker_prune_minute,
+      docker_prune_hour and docker_prune_weekday must be cron fields (numbers, *, /, comma, dash).
+  when: docker_prune_enabled | bool
+  tags: [l6-runtime, docker, compose]
+
 - name: Create Docker garbage collection cron job
   ansible.builtin.cron:
     name: "Docker system prune"
-    minute: "0"
-    hour: "3"
-    weekday: "0"
-    job: "/usr/bin/docker system prune -af --filter until=168h >> /var/log/docker-gc.log 2>&1"
+    minute: "{{ docker_prune_minute }}"
+    hour: "{{ docker_prune_hour }}"
+    weekday: "{{ docker_prune_weekday }}"
+    job: "/usr/bin/docker system prune -af --filter until={{ docker_prune_until }} >> /var/log/docker-gc.log 2>&1"
+    state: "{{ 'present' if docker_prune_enabled | bool else 'absent' }}"
     user: root
+  tags: [l6-runtime, docker, compose]
+
+# Read-only drift check (no-new-privileges, capabilities, read-only root, containers older than the runtime).
+# Run it on the host: sudo /usr/local/sbin/container-drift-check. It changes nothing.
+- name: Install the container drift check
+  ansible.builtin.copy:
+    src: container-drift-check.sh
+    dest: /usr/local/sbin/container-drift-check
+    mode: "0755"
+    owner: root
+    group: root
   tags: [l6-runtime, docker, compose]
 
 - name: "✅ Docker installation complete"

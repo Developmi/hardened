@@ -27,49 +27,9 @@
     success_msg: "reverse_proxy_backend = {{ reverse_proxy_backend }}."
   tags: [l4-networking]
 
-- name: Preflight | Assert ingress routing catalog is defined
-  ansible.builtin.assert:
-    that:
-      - ingress_services is defined
-      - ingress_services | length > 0
-      - ingress_security_profiles is defined
-    fail_msg: >-
-      ingress_services is empty or undefined.
-      Ensure inventory/group_vars/all/ingress.yml exists (copy from config-template/inventory/group_vars/all/ingress.yml.example).
-      Aborting to prevent deploying an empty Caddyfile.
-    success_msg: "Ingress routing catalog is present - {{ ingress_services | length }} service(s) defined."
-  tags: [l4-networking]
-
-- name: Preflight | Assert each ingress service has required fields
-  ansible.builtin.assert:
-    that:
-      - item.domain is defined
-      - item.domain | length > 0
-      - item.upstream is defined
-      - item.upstream | length > 0
-      - item.security_profile is defined
-      - ingress_security_profiles[item.security_profile] is defined
-      - item.target_group is defined
-      - item.target_group | length > 0
-    fail_msg: >-
-      Invalid ingress service entry {{ item | to_nice_json }}.
-      Each item requires client, domain, upstream, target_group,
-      and a valid security_profile.
-  loop: "{{ ingress_services }}"
-  loop_control:
-    label: "{{ item.domain | default('unknown-domain') }}"
-  tags: [l4-networking]
-
-- name: Preflight | Validate caddy_type is set
-  ansible.builtin.assert:
-    that:
-      - caddy_type is defined
-      - caddy_type == 'muscle'
-    fail_msg: >-
-      caddy_type must be 'muscle' (a brain never runs Caddy), got '{{ caddy_type | default('undefined') }}'.
-      Ensure the node is in [muscle] in inventory/hosts.ini
-      and that inventory/group_vars/{{ caddy_type | default('unknown') }}/caddy.yml exists.
-    success_msg: "caddy_type is valid: {{ caddy_type }}."
+# Ingress catalog, per-site options and caddy_type (its own file so it can be tested on its own).
+- name: Preflight | Validate the ingress catalog
+  ansible.builtin.import_tasks: preflight_ingress.yml
   tags: [l4-networking]
 
 # --- Caddy WAF UI preflight (WAF-UI-003-01, threat row) ---

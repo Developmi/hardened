@@ -42,3 +42,10 @@ app_profiles: []
 
 # Ship the Caddy log files of the same host to Loki through Alloy. A brain runs no Caddy, so it turns this off.
 observability_ship_caddy_logs: true
+
+# Second log destination outside the host (a Loki push URL, https only). Empty = off: logs stay local, which
+# means that after a compromise of the host the logs can be deleted with it. Use a destination the host
+# cannot delete from. Optional basic auth: the password goes to the stack env file (0600), never to the config.
+observability_remote_loki_url: ""
+observability_remote_loki_user: ""
+observability_remote_loki_password: ""

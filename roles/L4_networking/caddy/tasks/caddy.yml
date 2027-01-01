@@ -405,6 +405,7 @@
       register: _ghcr_login
       failed_when: false
       no_log: true
+      when: caddy_ghcr_login | bool
 
     - name: Fail with actionable guidance if GHCR login fails
       ansible.builtin.fail:
@@ -414,7 +415,9 @@
           1. Is a valid, unexpired GitHub Personal Access Token (classic or fine-grained).
           2. Has the 'read:packages' permission scope enabled.
           3. Has organization/repository access granted for 'developmi/caddy-waf' if using fine-grained PAT.
-      when: _ghcr_login.failed | default(false)
+      when:
+        - caddy_ghcr_login | bool
+        - _ghcr_login.failed | default(false)
 
     - name: Pre-pull Caddy image before verification
       community.docker.docker_image:

@@ -4,6 +4,11 @@
 set -euo pipefail
 exec 9>/run/hardened-apps.lock
 flock -n 9 || { echo "another pull is running"; exit 0; }
+# A backup may pause an application while it saves its data: never converge (and possibly recreate)
+# applications during one. Backups hold this lock shared, the pull takes it exclusively and never waits:
+# a skipped round is not a failure, the next timer run retries. The kernel drops the lock with its holder.
+exec 8>>"{{ backup_pull_lock_file | default('/run/hardened-backup.lock') }}"
+flock -n -x 8 || { echo "a backup is running: skipping this pull round, the next one retries"; exit 0; }
 
 export PATH="{{ apps_venv_dir }}/venv/bin:/usr/local/bin:/usr/bin:/bin"
 export GNUPGHOME="{{ apps_state_dir }}/gnupg"

@@ -20,6 +20,13 @@ systemd_nofile_hard: 524288
 systemd_nproc_soft: 1024
 systemd_nproc_hard: 524288
 
+# ── Unattended-upgrades reboot window (off by default: no automatic reboot) ─────
+# With unattended_reboot_enabled the host reboots itself at unattended_reboot_time (host local time, HH:MM)
+# when an update needs it. Pick a time outside the backup window. Users logged in block it unless allowed.
+unattended_reboot_enabled: false
+unattended_reboot_time: "04:00"
+unattended_reboot_with_users: false
+
 # ── Legacy alias (used by existing tasks) ────────────────────────────────────
 file_mode_default: "{{ l1_file_mode }}"
 

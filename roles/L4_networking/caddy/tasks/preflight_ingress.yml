@@ -1,0 +1,109 @@
+---
+# Ingress catalog preflight: required pieces, per-site rate limit options, and non-fatal hardening notices.
+# Imported by main.yml; kept in its own file so tests/caddy-rate-limit can run it on its own.
+
+- name: Preflight | Assert ingress_security_profiles is defined
+  ansible.builtin.assert:
+    that:
+      - ingress_security_profiles is defined
+      - ingress_security_profiles is mapping
+      - ingress_security_profiles | length > 0
+    fail_msg: >-
+      ingress_security_profiles is missing or empty. Define the security profiles your services
+      refer to in inventory/group_vars/all/ingress.yml (copy from
+      config-template/inventory/group_vars/all/ingress.yml.example).
+  tags: [l4-networking]
+
+- name: Preflight | Assert ingress routing catalog is defined
+  ansible.builtin.assert:
+    that:
+      - ingress_services is defined
+      - ingress_services | length > 0
+    fail_msg: >-
+      ingress_services is empty or undefined.
+      Ensure inventory/group_vars/all/ingress.yml exists (copy from config-template/inventory/group_vars/all/ingress.yml.example).
+      Aborting to prevent deploying an empty Caddyfile.
+    success_msg: "Ingress routing catalog is present - {{ ingress_services | length }} service(s) defined."
+  tags: [l4-networking]
+
+- name: Preflight | Assert each ingress service has required fields
+  ansible.builtin.assert:
+    that:
+      - item.domain is defined
+      - item.domain | length > 0
+      - item.upstream is defined
+      - item.upstream | length > 0
+      - item.security_profile is defined
+      - ingress_security_profiles[item.security_profile] is defined
+      - item.target_group is defined
+      - item.target_group | length > 0
+    fail_msg: >-
+      Invalid ingress service entry {{ item | to_nice_json }}.
+      Each item requires client, domain, upstream, target_group,
+      and a security_profile that exists in ingress_security_profiles.
+  loop: "{{ ingress_services }}"
+  loop_control:
+    label: "{{ item.domain | default('unknown-domain') }}"
+  tags: [l4-networking]
+
+- name: Preflight | Validate caddy_type is set
+  ansible.builtin.assert:
+    that:
+      - caddy_type is defined
+      - caddy_type == 'muscle'
+    fail_msg: >-
+      caddy_type must be 'muscle' (a brain never runs Caddy), got '{{ caddy_type | default('undefined') }}'.
+      Ensure the node is in [muscle] in inventory/hosts.ini
+      and that inventory/group_vars/muscle/caddy.yml exists.
+    success_msg: "caddy_type is valid: {{ caddy_type }}."
+  tags: [l4-networking]
+
+# rate_limit.exclude_paths: GET/HEAD requests to these paths skip the limit. Only a static prefix
+# ("/assets/*") or one exact file ("/favicon.ico") is accepted: an extension pattern ("*.js") would let an
+# attacker skip the limit on a dynamic route by appending the suffix.
+- name: Preflight | Assert rate_limit.exclude_paths are safe static paths
+  ansible.builtin.assert:
+    that:
+      - item.rate_limit.exclude_paths is sequence
+      - item.rate_limit.exclude_paths is not string
+      - item.rate_limit.exclude_paths | reject('string') | list | length == 0
+      - item.rate_limit.exclude_paths | reject('match', '^/[A-Za-z0-9._~%-]+(/[A-Za-z0-9._~%-]+)*(/\*)?$') | list | length == 0
+      - item.rate_limit.exclude_paths | select('search', '\.\.|%2[eEfF]|%5[cC]') | list | length == 0
+    fail_msg: >-
+      ingress service '{{ item.domain }}': rate_limit.exclude_paths must be a list of static paths, each
+      an exact file ("/favicon.ico") or a folder prefix ("/assets/*"). Extension patterns ("*.js"), a bare
+      "/*", relative paths, "..", encoded separators and spaces are refused: they would let requests to
+      dynamic routes skip the limit. Got: {{ item.rate_limit.exclude_paths }}
+  loop: "{{ ingress_services | selectattr('rate_limit', 'defined') | selectattr('rate_limit.exclude_paths', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.domain }}"
+  tags: [l4-networking]
+
+# Non-fatal notices (the baseline headers of the edge still apply to a site that omits its own).
+- name: Preflight | Notice - sites without their own hardening options
+  ansible.builtin.debug:
+    msg: >-
+      NOTICE: {{ item.domain }} does not set {{ _missing | join(', ') }}.
+      {% if 'tls_client_auth' in _missing %}Without tls_client_auth the origin accepts direct connections that bypass the proxy in front of it. {% endif %}
+      {% if _missing | difference(['tls_client_auth']) | length > 0 %}The baseline value applies for the headers; set them per site when the app needs something stricter or looser
+      (for example x_frame_options: SAMEORIGIN for an app that frames its own pages).{% endif %}
+  vars:
+    _missing: >-
+      {{ ['tls_client_auth', 'csp', 'referrer_policy', 'permissions_policy']
+         | reject('in', item.keys() | list) | list }}
+  loop: "{{ ingress_services }}"
+  loop_control:
+    label: "{{ item.domain | default('unknown-domain') }}"
+  when: _missing | length > 0
+  tags: [l4-networking]
+
+- name: Preflight | Notice - rate limit keyed by the TCP peer behind a proxy
+  ansible.builtin.debug:
+    msg: >-
+      NOTICE: caddy_rate_limit_key is {{ caddy_rate_limit_key }} and at least one site uses tls_client_auth.
+      Behind Cloudflare every visitor then shares the bucket of the proxy address. Set
+      caddy_rate_limit_key: "{client_ip}" together with caddy_client_ip_headers: [CF-Connecting-IP].
+  when:
+    - caddy_rate_limit_key == '{remote_host}'
+    - ingress_services | selectattr('tls_client_auth', 'defined') | list | length > 0
+  tags: [l4-networking]
