@@ -111,6 +111,15 @@ case "\$*" in
     echo "You can successfully interact with Local API (LAPI)"
     exit 0
     ;;
+  "bouncers list -o json")
+    if [ -e "$WORK/state/bouncer_auth_fail" ]; then
+      echo '[{"name":"cs-firewall-bouncer-1700000000","revoked":false,"last_pull":"2020-01-01T00:00:00Z"}]'
+    else
+      now="\$(date -u +%Y-%m-%dT%H:%M:%S.000000000Z)"
+      echo "[{\"name\":\"cs-firewall-bouncer-1700000000\",\"revoked\":false,\"last_pull\":\"\$now\"}]"
+    fi
+    exit 0
+    ;;
   "bouncers list -o raw")
     cat "$WORK/state/bouncers_list"
     exit 0
@@ -219,7 +228,7 @@ l_bouncer="$(grep -n 'systemctl restart crowdsec-firewall-bouncer$' "$WORK/calls
 check "crowdsec restarted before LAPI health wait" bash -c "[ -n '$l_cs' ] && [ -n '$l_health' ] && [ '$l_cs' -lt '$l_health' ]"
 check "LAPI health wait completed before bouncer restart" bash -c "[ -n '$l_health' ] && [ -n '$l_bouncer' ] && [ '$l_health' -lt '$l_bouncer' ]"
 check "agent auth check ran" grep -q 'cscli lapi status' "$WORK/calls.log"
-check "bouncer auth check ran" grep -q 'lapi decisions 200' "$WORK/calls.log"
+check "bouncer auth check ran" grep -q 'cscli bouncers list -o json' "$WORK/calls.log"
 
 # 2. Second run is idempotent (changed=0).
 : >"$WORK/calls.log"
@@ -250,7 +259,7 @@ rc=$?
 check "Debian 13 run succeeds" test $rc -eq 0
 check "Debian 13 aligns agent credentials" grep -q "url: http://127.0.0.1:$PORT" "$WORK/etc/local_api_credentials.yaml"
 check "Debian 13 skips bouncer restart" bash -c "! grep -q 'crowdsec-firewall-bouncer' '$WORK/calls.log'"
-check "Debian 13 skips bouncer auth check" bash -c "! grep -q 'lapi decisions' '$WORK/calls.log'"
+check "Debian 13 skips bouncer auth check" bash -c "! grep -q 'bouncers list -o json' '$WORK/calls.log'"
 
 # 5. Auth failures fail clearly with no secret leak.
 reset_files

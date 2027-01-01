@@ -98,6 +98,18 @@
   when: not ansible_check_mode
   tags: [crowdsec, l2-compliance, nist, si-4]
 
+- name: "SI-4 | Record timestamp before restarting CrowdSec firewall bouncer"
+  ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ  # noqa: command-instead-of-module
+  register: _crowdsec_bouncer_since
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+    - (_crowdsec_bouncer_url.changed | default(false))
+      or (_crowdsec_restarted.changed | default(false))
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
 - name: "SI-4 | Restart CrowdSec firewall bouncer after LAPI change"
   ansible.builtin.systemd:
     name: crowdsec-firewall-bouncer
@@ -136,24 +148,41 @@
       - python3
       - -c
       - |
-        import sys, urllib.request, urllib.error, yaml
-        with open(sys.argv[1], "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f) or {}
-        url = str(cfg.get("api_url", "")).rstrip("/") + "/v1/decisions?limit=1"
-        key = str(cfg.get("api_key", ""))
-        if not cfg.get("api_url") or not key:
-            sys.exit(2)
-        req = urllib.request.Request(url, headers={"X-Api-Key": key})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                sys.exit(0 if resp.status == 200 else 1)
-        except Exception:
+        import datetime, json, subprocess, sys
+        since_arg = sys.argv[1]
+        out = subprocess.check_output(["cscli", "bouncers", "list", "-o", "json"], text=True)
+        bouncers = json.loads(out) or []
+        if not bouncers:
+            sys.stderr.write("no bouncers registered\n")
             sys.exit(1)
-      - "{{ _crowdsec_bouncer_path }}"
+        now = datetime.datetime.now(datetime.timezone.utc)
+        if since_arg:
+            cutoff = datetime.datetime.fromisoformat(since_arg.replace("Z", "+00:00"))
+        else:
+            cutoff = now - datetime.timedelta(seconds=60)
+        for b in bouncers:
+            if b.get("revoked"):
+                continue
+            lp = b.get("last_pull")
+            if not lp:
+                continue
+            # Truncate nanoseconds to microseconds for Python datetime compatibility.
+            lp_norm = lp.replace("Z", "+00:00")
+            if "." in lp_norm:
+                head, rest = lp_norm.split(".", 1)
+                frac, tz = rest.split("+", 1) if "+" in rest else (rest, "00:00")
+                lp_norm = f"{head}.{frac[:6]}+{tz}"
+            if datetime.datetime.fromisoformat(lp_norm) >= cutoff:
+                sys.exit(0)
+        sys.stderr.write("no active bouncer pulled from LAPI since cutoff\n")
+        sys.exit(1)
+      - "{{ _crowdsec_bouncer_since.stdout | default('') | trim }}"
   register: _crowdsec_bouncer_auth
   changed_when: false
   failed_when: false
-  no_log: true
+  until: _crowdsec_bouncer_auth.rc == 0
+  retries: 10
+  delay: 2
   when:
     - not ansible_check_mode
     - _crowdsec_has_bouncer | bool
@@ -165,7 +194,8 @@
     that:
       - _crowdsec_bouncer_auth.rc == 0
     fail_msg: >-
-      CrowdSec firewall bouncer failed to authenticate with LAPI on 127.0.0.1:{{ crowdsec_lapi_port }}.
+      CrowdSec firewall bouncer failed to authenticate with LAPI on 127.0.0.1:{{ crowdsec_lapi_port }}
+      ({{ _crowdsec_bouncer_auth.stderr | default('unknown error') | trim }}).
       Check {{ _crowdsec_bouncer_path }} (api_url and api_key registration).
   when:
     - not ansible_check_mode

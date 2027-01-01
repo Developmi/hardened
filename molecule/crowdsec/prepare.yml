@@ -1,0 +1,201 @@
+---
+- name: Prepare hosts for CrowdSec real integration tests
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    dir_mode_default: "0755"
+    file_mode_default: "0644"
+  tasks:
+    - name: Install python3-debian required by deb822_repository
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+        update_cache: true
+        lock_timeout: 600
+
+    - name: Ensure auth and syslog files exist for CrowdSec acquisition
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: touch
+        mode: "0640"
+        modification_time: preserve
+        access_time: preserve
+      loop:
+        - /var/log/auth.log
+        - /var/log/syslog
+
+    - name: Set up pre-existing CrowdSec on port 8080 (upgrade scenario)
+      when: "'crowdsec_upgrade' in group_names"
+      block:
+        - name: Install prerequisites (upgrade prepare)
+          ansible.builtin.apt:
+            name:
+              - curl
+              - gnupg
+              - apt-transport-https
+              - iptables
+              - ipset
+            state: present
+            update_cache: true
+            lock_timeout: 600
+
+        - name: Create apt keyrings directory (upgrade prepare)
+          ansible.builtin.file:
+            path: /etc/apt/keyrings
+            state: directory
+            mode: "{{ dir_mode_default }}"
+
+        - name: Add CrowdSec GPG key (upgrade prepare)
+          ansible.builtin.get_url:
+            url: https://packagecloud.io/crowdsec/crowdsec/gpgkey
+            dest: /etc/apt/keyrings/crowdsec.asc
+            mode: "{{ file_mode_default }}"
+          retries: 3
+          delay: 5
+
+        - name: Add CrowdSec repository (Ubuntu, upgrade prepare)
+          ansible.builtin.deb822_repository:
+            name: crowdsec
+            types: deb
+            uris: https://packagecloud.io/crowdsec/crowdsec/ubuntu/
+            suites: "{{ ansible_facts['distribution_release'] }}"
+            components: main
+            signed_by: /etc/apt/keyrings/crowdsec.asc
+            state: present
+
+        - name: Refresh apt cache (upgrade prepare)
+          ansible.builtin.apt:
+            update_cache: true
+            lock_timeout: 600
+          changed_when: false
+
+        - name: Install CrowdSec agent (upgrade prepare)
+          ansible.builtin.apt:
+            name: crowdsec
+            state: present
+            lock_timeout: 600
+
+        - name: Write pre-existing config.yaml.local on port 8080
+          ansible.builtin.copy:
+            dest: /etc/crowdsec/config.yaml.local
+            content: |
+              common:
+                log_level: info
+                daemonize: true
+              cscli:
+                output: human
+              crowdsec_service:
+                parser_routines: 1
+              api:
+                client:
+                  credentials_path: /etc/crowdsec/local_api_credentials.yaml
+                server:
+                  listen_uri: 127.0.0.1:8080
+                  profiles_path: /etc/crowdsec/profiles.yaml
+            mode: "0640"
+
+        - name: Ensure local_api_credentials.yaml exists
+          ansible.builtin.command: cscli machines add -a  # noqa: command-instead-of-module
+          args:
+            creates: /etc/crowdsec/local_api_credentials.yaml
+
+        - name: Align local_api_credentials.yaml to port 8080
+          ansible.builtin.lineinfile:
+            path: /etc/crowdsec/local_api_credentials.yaml
+            regexp: '^(\s*)url:\s*.*$'
+            line: '\1url: http://127.0.0.1:8080'
+            backrefs: true
+          no_log: true
+          diff: false
+
+        - name: Start CrowdSec on port 8080
+          ansible.builtin.systemd:
+            name: crowdsec
+            state: restarted
+            enabled: true
+
+        - name: Wait for CrowdSec LAPI on port 8080
+          ansible.builtin.uri:
+            url: http://127.0.0.1:8080/health
+            status_code: 200
+          register: _pre_health
+          until: _pre_health.status == 200
+          retries: 15
+          delay: 2
+
+        - name: Install CrowdSec firewall bouncer after LAPI is up (upgrade prepare)
+          ansible.builtin.apt:
+            name: crowdsec-firewall-bouncer-iptables
+            state: present
+            lock_timeout: 600
+
+        - name: Ensure firewall bouncer config points to port 8080
+          ansible.builtin.lineinfile:
+            path: /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+            regexp: '^(\s*)api_url:\s*.*$'
+            line: '\1api_url: http://127.0.0.1:8080/'
+            backrefs: true
+          no_log: true
+          diff: false
+
+        - name: Set restrictive mode on credentials and bouncer config
+          ansible.builtin.file:
+            path: "{{ item }}"
+            mode: "0600"
+          loop:
+            - /etc/crowdsec/local_api_credentials.yaml
+            - /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+
+        - name: Start firewall bouncer on port 8080
+          ansible.builtin.systemd:
+            name: crowdsec-firewall-bouncer
+            state: restarted
+            enabled: true
+
+        - name: Verify pre-existing agent authenticates on port 8080
+          ansible.builtin.command: cscli lapi status  # noqa: command-instead-of-module
+          changed_when: false
+
+        - name: Verify pre-existing bouncer is registered on port 8080
+          ansible.builtin.command: cscli bouncers list -o json  # noqa: command-instead-of-module
+          register: _pre_bouncers
+          changed_when: false
+
+        - name: Assert pre-existing bouncer is registered with real type
+          ansible.builtin.assert:
+            that:
+              - (_pre_bouncers.stdout | from_json) | length == 1
+              - (_pre_bouncers.stdout | from_json)[0].type == 'crowdsec-firewall-bouncer'
+
+        - name: Snapshot credentials, permissions, ownership, and bouncer metadata
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -c
+              - |
+                import json, os, subprocess, yaml
+                def stat_meta(p):
+                    s = os.stat(p)
+                    return {"mode": oct(s.st_mode & 0o777), "uid": s.st_uid, "gid": s.st_gid}
+                with open("/etc/crowdsec/local_api_credentials.yaml", encoding="utf-8") as f:
+                    creds = yaml.safe_load(f) or {}
+                with open("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml", encoding="utf-8") as f:
+                    bouncer = yaml.safe_load(f) or {}
+                bouncers_json = json.loads(subprocess.check_output(["cscli", "bouncers", "list", "-o", "json"], text=True))
+                snap = {
+                    "login": creds.get("login"),
+                    "password": creds.get("password"),
+                    "api_key": bouncer.get("api_key"),
+                    "creds_meta": stat_meta("/etc/crowdsec/local_api_credentials.yaml"),
+                    "bouncer_meta": stat_meta("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml"),
+                    "bouncers": [
+                        {"name": b.get("name"), "type": b.get("type"), "version": b.get("version")}
+                        for b in (bouncers_json or [])
+                    ],
+                }
+                with open("/tmp/crowdsec_pre_snapshot.json", "w", encoding="utf-8") as out:
+                    json.dump(snap, out)
+                os.chmod("/tmp/crowdsec_pre_snapshot.json", 0o600)
+          no_log: true
+          changed_when: false

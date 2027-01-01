@@ -18,8 +18,8 @@ status: active
 ### Added
 
 - `crowdsec_lapi_port` (default `8088`) in `inventory/group_vars/all/main.yml` is now the single variable configuring `listen_uri`, `url`, and `api_url` across all three files. Only the URL line is updated (`backrefs: true`); `login`, `password`, and `api_key` are untouched and hidden (`no_log: true`, `diff: false`), and existing file permissions and ownership are preserved.
-- `roles/L2_compliance/nist_800_53/si-4/tasks/lapi_port.yml` enforces the safe sequence: write all three files, restart CrowdSec, wait for `http://127.0.0.1:<port>/health` (HTTP 200), restart `crowdsec-firewall-bouncer` (skipped on Debian 13+ and `detection_only`), and verify both agent (`cscli lapi status`) and bouncer (`/v1/decisions`) authenticate, failing with a clear message if either does not. All runtime checks and restarts are skipped in `--check` mode.
-- `make check-crowdsec-lapi-port` (part of `make lint`).
+- `roles/L2_compliance/nist_800_53/si-4/tasks/lapi_port.yml` enforces the safe sequence: write all three files, restart CrowdSec, wait for `http://127.0.0.1:<port>/health` (HTTP 200), restart `crowdsec-firewall-bouncer` (skipped on Debian 13+ and `detection_only`), and verify both agent (`cscli lapi status`) and bouncer (`cscli bouncers list -o json` fresh `last_pull`, without altering the bouncer's `type`/`version` metadata) authenticate, failing with a clear message if either does not. All runtime checks and restarts are skipped in `--check` mode.
+- `make check-crowdsec-lapi-port` (part of `make lint`) and Molecule scenario `molecule/crowdsec` (Ubuntu 22.04 with systemd, real CrowdSec, and real firewall bouncer covering upgrade from `8080`, fresh install, idempotence, and firewall enforcement on `192.0.2.10`).
 
 ### Upgrade Notes
 

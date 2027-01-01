@@ -1,0 +1,32 @@
+---
+- name: Converge real CrowdSec SI-4 tasks
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    dir_mode_default: "0755"
+    file_mode_default: "0644"
+    admin_cidr: "100.64.0.0/10"
+    crowdsec_mode: enforcement
+    crowdsec_trusted_cidrs:
+      - "{{ admin_cidr }}"
+    crowdsec_ban_duration: 4h
+    crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
+    crowdsec_lapi_port: 8088
+  tasks:
+    - name: Include real SI-4 tasks
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/L2_compliance"
+        tasks_from: ../nist_800_53/si-4/tasks/main.yml
+  handlers:
+    - name: Restart CrowdSec
+      ansible.builtin.systemd:
+        name: crowdsec
+        state: restarted
+      throttle: 1
+
+    - name: Restart CrowdSec Firewall Bouncer
+      ansible.builtin.systemd:
+        name: crowdsec-firewall-bouncer
+        state: restarted
+      throttle: 1

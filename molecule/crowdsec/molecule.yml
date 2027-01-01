@@ -1,0 +1,48 @@
+---
+dependency:
+  name: galaxy
+driver:
+  name: docker
+platforms:
+  - name: crowdsec-upgrade
+    groups:
+      - crowdsec_upgrade
+    image: geerlingguy/docker-ubuntu2204-ansible@sha256:ed3b7bae425dee1558dc939230de4d2dbe1e3df61e4534a2a786c20ad95922a2
+    pre_build_image: true
+    command: /lib/systemd/systemd
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    capabilities:
+      - NET_ADMIN
+      - NET_RAW
+  - name: crowdsec-fresh
+    groups:
+      - crowdsec_fresh
+    image: geerlingguy/docker-ubuntu2204-ansible@sha256:ed3b7bae425dee1558dc939230de4d2dbe1e3df61e4534a2a786c20ad95922a2
+    pre_build_image: true
+    command: /lib/systemd/systemd
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    capabilities:
+      - NET_ADMIN
+      - NET_RAW
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      remote_tmp: /tmp/.ansible
+  env:
+    ANSIBLE_BECOME_PROMPT_FLAG: ""
+    ANSIBLE_REMOTE_TMP: /tmp/.ansible
+verifier:
+  name: ansible
