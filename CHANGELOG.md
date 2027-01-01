@@ -8,6 +8,23 @@ status: active
 
 # Changelog
 
+## [9.10.1] - 2027-01-01
+
+### Fixed
+
+- CrowdSec agent and firewall bouncer no longer lose connection to the local API (LAPI) on hosts that were previously listening on port `8080`. Previously `agent.yml` hardcoded `listen_uri: 127.0.0.1:8088` in `/etc/crowdsec/config.yaml.local` while leaving `url` in `/etc/crowdsec/local_api_credentials.yaml` and `api_url` in `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml` on `8080`.
+- `bouncer.yml` no longer registers an unused duplicate `firewall-bouncer` when a bouncer is already registered under a different name (for example `cs-firewall-bouncer-<id>` created by the package). When no bouncer exists at all, it registers `firewall-bouncer` with `no_log: true` and writes the generated `api_key` into the bouncer config without displaying it.
+
+### Added
+
+- `crowdsec_lapi_port` (default `8088`) in `inventory/group_vars/all/main.yml` is now the single variable configuring `listen_uri`, `url`, and `api_url` across all three files. Only the URL line is updated (`backrefs: true`); `login`, `password`, and `api_key` are untouched and hidden (`no_log: true`, `diff: false`), and existing file permissions and ownership are preserved.
+- `roles/L2_compliance/nist_800_53/si-4/tasks/lapi_port.yml` enforces the safe sequence: write all three files, restart CrowdSec, wait for `http://127.0.0.1:<port>/health` (HTTP 200), restart `crowdsec-firewall-bouncer` (skipped on Debian 13+ and `detection_only`), and verify both agent (`cscli lapi status`) and bouncer (`/v1/decisions`) authenticate, failing with a clear message if either does not. All runtime checks and restarts are skipped in `--check` mode.
+- `make check-crowdsec-lapi-port` (part of `make lint`).
+
+### Upgrade Notes
+
+- **Already-deployed hosts:** on the next compliance run, hosts whose CrowdSec LAPI or credentials were on port `8080` will have only the URL lines aligned to `crowdsec_lapi_port` (`8088` by default), CrowdSec will restart once, LAPI `/health` will be polled, the firewall bouncer will restart (not on Debian 13+ or `detection_only`), and both will be verified to authenticate. Existing `login`, `password`, `api_key`, file modes, and owners are preserved. A second run reports `changed=0`. To keep a host on `8080`, set `crowdsec_lapi_port: 8080` in your private inventory before running.
+
 ## [9.10.0] - 2027-01-01
 
 Every new option is off or keeps the previous behaviour. Guide: [OPERATOR_OPTIONS](docs/security/OPERATOR_OPTIONS.md).

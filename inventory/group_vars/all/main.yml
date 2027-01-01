@@ -134,6 +134,10 @@ crowdsec_ban_duration: 4h
 # Remediation profiles file read by the local API.
 crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
 
+# Local API (LAPI) port used by config.yaml.local, local_api_credentials.yaml,
+# and crowdsec-firewall-bouncer.yaml.
+crowdsec_lapi_port: 8088
+
 # ─── Kernel Hardening (sysctl) ───────────────────────────────────────────────
 kernel_kptr_restrict: 2       # /proc/sys/kernel/kptr_restrict - NIST CM-7
 kernel_dmesg_restrict: 1      # /proc/sys/kernel/dmesg_restrict - NIST CM-7
