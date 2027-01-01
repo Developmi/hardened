@@ -180,6 +180,17 @@
     user: root
   tags: [l6-runtime, docker, compose]
 
+# Read-only drift check (no-new-privileges, capabilities, read-only root, containers older than the runtime).
+# Run it on the host: sudo /usr/local/sbin/container-drift-check. It changes nothing.
+- name: Install the container drift check
+  ansible.builtin.copy:
+    src: container-drift-check.sh
+    dest: /usr/local/sbin/container-drift-check
+    mode: "0755"
+    owner: root
+    group: root
+  tags: [l6-runtime, docker, compose]
+
 - name: "✅ Docker installation complete"
   ansible.builtin.debug:
     msg: "Docker Engine installed and configured for {{ _docker_distro }} {{ _docker_release }}"
