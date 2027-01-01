@@ -1,0 +1,204 @@
+---
+# ==============================================================================
+# CROWDSEC - LAPI Port Alignment & Auth Verification (NIST SI-4)
+# ==============================================================================
+# Aligns listen_uri (config.yaml.local), url (local_api_credentials.yaml), and
+# api_url (crowdsec-firewall-bouncer.yaml) to crowdsec_lapi_port without
+# touching or displaying login, password, or api_key, preserving file modes and
+# ownership. Restarts CrowdSec, waits for LAPI /health, restarts the bouncer
+# (except Debian 13+ or detection_only), and verifies both authenticate.
+# ==============================================================================
+
+- name: "SI-4 | Set CrowdSec LAPI config paths"
+  ansible.builtin.set_fact:
+    _crowdsec_config_local_path: "{{ crowdsec_config_local_path | default('/etc/crowdsec/config.yaml.local') }}"
+    _crowdsec_creds_path: "{{ crowdsec_local_api_credentials_path | default('/etc/crowdsec/local_api_credentials.yaml') }}"
+    _crowdsec_bouncer_path: "{{ crowdsec_bouncer_config_path | default('/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml') }}"
+    _crowdsec_has_bouncer: >-
+      {{ (crowdsec_mode | default('enforcement')) == 'enforcement'
+         and not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13) }}
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Check CrowdSec config.yaml.local exists"
+  ansible.builtin.stat:
+    path: "{{ _crowdsec_config_local_path }}"
+  register: _crowdsec_config_local_stat
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Check CrowdSec local_api_credentials.yaml exists"
+  ansible.builtin.stat:
+    path: "{{ _crowdsec_creds_path }}"
+  register: _crowdsec_creds_stat
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Check CrowdSec firewall bouncer config exists"
+  ansible.builtin.stat:
+    path: "{{ _crowdsec_bouncer_path }}"
+  register: _crowdsec_bouncer_stat
+  when: _crowdsec_has_bouncer | bool
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Align CrowdSec LAPI listen_uri"
+  ansible.builtin.lineinfile:
+    path: "{{ _crowdsec_config_local_path }}"
+    regexp: '^(\s*)listen_uri:\s*.*$'
+    line: '\1listen_uri: 127.0.0.1:{{ crowdsec_lapi_port }}'
+    backrefs: true
+  register: _crowdsec_lapi_listen
+  when: _crowdsec_config_local_stat.stat.exists
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Align CrowdSec local_api_credentials.yaml url"
+  ansible.builtin.lineinfile:
+    path: "{{ _crowdsec_creds_path }}"
+    regexp: '^(\s*)url:\s*.*$'
+    line: '\1url: http://127.0.0.1:{{ crowdsec_lapi_port }}'
+    backrefs: true
+  register: _crowdsec_lapi_creds
+  no_log: true
+  diff: false
+  when: _crowdsec_creds_stat.stat.exists
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Align CrowdSec firewall bouncer api_url"
+  ansible.builtin.lineinfile:
+    path: "{{ _crowdsec_bouncer_path }}"
+    regexp: '^(\s*)api_url:\s*.*$'
+    line: '\1api_url: http://127.0.0.1:{{ crowdsec_lapi_port }}/'
+    backrefs: true
+  register: _crowdsec_bouncer_url
+  no_log: true
+  diff: false
+  when:
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Restart CrowdSec after LAPI config change"
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: restarted
+  throttle: 1
+  when:
+    - not ansible_check_mode
+    - (crowdsec_config_local.changed | default(false))
+      or (_crowdsec_lapi_listen.changed | default(false))
+      or (_crowdsec_lapi_creds.changed | default(false))
+  register: _crowdsec_restarted
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Wait for CrowdSec LAPI to respond"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/health"
+    status_code: 200
+  register: _crowdsec_lapi_health
+  until: _crowdsec_lapi_health.status == 200
+  retries: 15
+  delay: 2
+  when: not ansible_check_mode
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Record timestamp before restarting CrowdSec firewall bouncer"
+  ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ  # noqa: command-instead-of-module
+  register: _crowdsec_bouncer_since
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+    - (_crowdsec_bouncer_url.changed | default(false))
+      or (_crowdsec_restarted.changed | default(false))
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Restart CrowdSec firewall bouncer after LAPI change"
+  ansible.builtin.systemd:
+    name: crowdsec-firewall-bouncer
+    state: restarted
+  throttle: 1
+  when:
+    - not ansible_check_mode
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+    - (_crowdsec_bouncer_url.changed | default(false))
+      or (_crowdsec_restarted.changed | default(false))
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Verify CrowdSec agent authenticates with LAPI"
+  ansible.builtin.command: cscli lapi status  # noqa: command-instead-of-module
+  register: _crowdsec_agent_auth
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: not ansible_check_mode
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Assert CrowdSec agent authenticates with LAPI"
+  ansible.builtin.assert:
+    that:
+      - _crowdsec_agent_auth.rc == 0
+    fail_msg: >-
+      CrowdSec agent failed to authenticate with LAPI on 127.0.0.1:{{ crowdsec_lapi_port }}.
+      Check {{ _crowdsec_config_local_path }} (listen_uri) and {{ _crowdsec_creds_path }} (url).
+  when: not ansible_check_mode
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Verify CrowdSec firewall bouncer authenticates with LAPI"
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import datetime, json, subprocess, sys
+        since_arg = sys.argv[1]
+        out = subprocess.check_output(["cscli", "bouncers", "list", "-o", "json"], text=True)
+        bouncers = json.loads(out) or []
+        if not bouncers:
+            sys.stderr.write("no bouncers registered\n")
+            sys.exit(1)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        if since_arg:
+            cutoff = datetime.datetime.fromisoformat(since_arg.replace("Z", "+00:00"))
+        else:
+            cutoff = now - datetime.timedelta(seconds=60)
+        for b in bouncers:
+            if b.get("revoked"):
+                continue
+            lp = b.get("last_pull")
+            if not lp:
+                continue
+            # Truncate nanoseconds to microseconds for Python datetime compatibility.
+            lp_norm = lp.replace("Z", "+00:00")
+            if "." in lp_norm:
+                head, rest = lp_norm.split(".", 1)
+                frac, tz = rest.split("+", 1) if "+" in rest else (rest, "00:00")
+                lp_norm = f"{head}.{frac[:6]}+{tz}"
+            if datetime.datetime.fromisoformat(lp_norm) >= cutoff:
+                sys.exit(0)
+        sys.stderr.write("no active bouncer pulled from LAPI since cutoff\n")
+        sys.exit(1)
+      - "{{ _crowdsec_bouncer_since.stdout | default('') | trim }}"
+  register: _crowdsec_bouncer_auth
+  changed_when: false
+  failed_when: false
+  until: _crowdsec_bouncer_auth.rc == 0
+  retries: 10
+  delay: 2
+  when:
+    - not ansible_check_mode
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Assert CrowdSec firewall bouncer authenticates with LAPI"
+  ansible.builtin.assert:
+    that:
+      - _crowdsec_bouncer_auth.rc == 0
+    fail_msg: >-
+      CrowdSec firewall bouncer failed to authenticate with LAPI on 127.0.0.1:{{ crowdsec_lapi_port }}
+      ({{ _crowdsec_bouncer_auth.stderr | default('unknown error') | trim }}).
+      Check {{ _crowdsec_bouncer_path }} (api_url and api_key registration).
+  when:
+    - not ansible_check_mode
+    - _crowdsec_has_bouncer | bool
+    - _crowdsec_bouncer_stat.stat.exists | default(false)
+  tags: [crowdsec, l2-compliance, nist, si-4]

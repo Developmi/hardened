@@ -112,10 +112,10 @@
         client:
           credentials_path: /etc/crowdsec/local_api_credentials.yaml
         server:
-          listen_uri: 127.0.0.1:8088
+          listen_uri: 127.0.0.1:{{ crowdsec_lapi_port }}
           profiles_path: /etc/crowdsec/profiles.yaml
     mode: "0640"
-  notify: Restart CrowdSec
+  register: crowdsec_config_local
   tags: [crowdsec, l2-compliance, nist, si-4]
 
 - name: "SI-4 | Create acquisition directory"
@@ -155,7 +155,7 @@
   until: collections_linux.rc == 0
   retries: 3
   delay: 15
-  changed_when: "'already installed' not in collections_linux.stdout"
+  changed_when: "'nothing to install' not in ((collections_linux.stdout ~ collections_linux.stderr) | lower) and 'already installed' not in ((collections_linux.stdout ~ collections_linux.stderr) | lower)"
   tags: [crowdsec, l2-compliance, nist, si-4]
 
 - name: "AU-12 | Install Caddy collection (web traffic audit trail)"
@@ -173,7 +173,10 @@
   until: cscli_hub_upgrade.rc == 0
   retries: 3
   delay: 15
-  changed_when: "'Nothing to upgrade' not in cscli_hub_upgrade.stdout"
+  changed_when: >-
+    'nothing to upgrade' not in ((cscli_hub_upgrade.stdout ~ cscli_hub_upgrade.stderr) | lower)
+    and 'up to date' not in ((cscli_hub_upgrade.stdout ~ cscli_hub_upgrade.stderr) | lower)
+    and (((cscli_hub_upgrade.stdout ~ cscli_hub_upgrade.stderr) | lower) is regex('downloaded|upgraded|installed|enabling'))
   tags: [crowdsec, l2-compliance, nist, si-4]
 
 - name: "AU-12 | Deploy Caddy log acquisition"

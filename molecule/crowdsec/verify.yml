@@ -1,0 +1,124 @@
+---
+- name: Verify real CrowdSec LAPI alignment and firewall enforcement
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    crowdsec_lapi_port: 8088
+    test_ip: "192.0.2.10"
+  tasks:
+    - name: Verify LAPI responds on port 8088
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/health"
+        status_code: 200
+      changed_when: false
+
+    - name: Verify port 8080 is free
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import socket, sys
+            s = socket.socket()
+            s.settimeout(2)
+            try:
+                s.connect(("127.0.0.1", 8080))
+                sys.exit(1)
+            except OSError:
+                sys.exit(0)
+            finally:
+                s.close()
+      changed_when: false
+
+    - name: Gather service facts
+      ansible.builtin.service_facts: {}
+
+    - name: Verify crowdsec and crowdsec-firewall-bouncer services are running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['crowdsec.service'].state == 'running'
+          - ansible_facts.services['crowdsec-firewall-bouncer.service'].state == 'running'
+
+    - name: Verify agent authenticates with LAPI
+      ansible.builtin.command: cscli lapi status  # noqa: command-instead-of-module
+      changed_when: false
+
+    - name: Capture bouncers metadata
+      ansible.builtin.command: cscli bouncers list -o json  # noqa: command-instead-of-module
+      register: _bouncers_now
+      changed_when: false
+
+    - name: Assert exactly one active bouncer with real type and version is registered
+      ansible.builtin.assert:
+        that:
+          - (_bouncers_now.stdout | from_json) | length == 1
+          - not ((_bouncers_now.stdout | from_json)[0].revoked | default(false))
+          - (_bouncers_now.stdout | from_json)[0].type | default('') == 'crowdsec-firewall-bouncer'
+          - (_bouncers_now.stdout | from_json)[0].version | default('') | length > 0
+          - (_bouncers_now.stdout | from_json)[0].last_pull | default('') | length > 0
+        fail_msg: "Unexpected bouncer state: {{ _bouncers_now.stdout }}"
+
+    - name: Verify upgrade preserved keys, permissions, ownership, and bouncer identity
+      when: "'crowdsec_upgrade' in group_names"
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, os, subprocess, yaml
+            def stat_meta(p):
+                s = os.stat(p)
+                return {"mode": oct(s.st_mode & 0o777), "uid": s.st_uid, "gid": s.st_gid}
+            with open("/tmp/crowdsec_pre_snapshot.json", encoding="utf-8") as f:
+                pre = json.load(f)
+            with open("/etc/crowdsec/local_api_credentials.yaml", encoding="utf-8") as f:
+                creds = yaml.safe_load(f) or {}
+            with open("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml", encoding="utf-8") as f:
+                bouncer = yaml.safe_load(f) or {}
+            assert creds.get("login") == pre["login"], "login changed"
+            assert creds.get("password") == pre["password"], "password changed"
+            assert bouncer.get("api_key") == pre["api_key"], "api_key changed"
+            assert stat_meta("/etc/crowdsec/local_api_credentials.yaml") == pre["creds_meta"], "creds mode/owner changed"
+            assert stat_meta("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml") == pre["bouncer_meta"], "bouncer mode/owner changed"
+            now_b = json.loads(subprocess.check_output(["cscli", "bouncers", "list", "-o", "json"], text=True))
+            assert len(now_b) == 1, f"expected 1 bouncer, got {len(now_b)}"
+            assert now_b[0].get("name") == pre["bouncers"][0].get("name"), "bouncer name changed"
+            assert now_b[0].get("type") == pre["bouncers"][0].get("type"), "bouncer type changed"
+            assert now_b[0].get("version") == pre["bouncers"][0].get("version"), "bouncer version changed"
+      no_log: true
+      changed_when: false
+
+    - name: Add test decision on documentation IP 192.0.2.10
+      ansible.builtin.command: "cscli decisions add --ip {{ test_ip }} --duration 2m --reason molecule-verify"  # noqa: command-instead-of-module
+      changed_when: true
+
+    - name: Wait for bouncer to push 192.0.2.10 into firewall
+      ansible.builtin.shell: |
+        set -o pipefail
+        out="$(ipset list 2>/dev/null || true; iptables -S 2>/dev/null || true)"
+        grep -q '{{ test_ip }}' <<<"$out"
+      args:
+        executable: /bin/bash
+      register: _fw_present
+      until: _fw_present.rc == 0
+      retries: 20
+      delay: 2
+      changed_when: false
+
+    - name: Remove test decision on documentation IP 192.0.2.10
+      ansible.builtin.command: "cscli decisions delete --ip {{ test_ip }}"  # noqa: command-instead-of-module
+      changed_when: true
+
+    - name: Wait for bouncer to remove 192.0.2.10 from firewall
+      ansible.builtin.shell: |
+        set -o pipefail
+        out="$(ipset list 2>/dev/null || true; iptables -S 2>/dev/null || true)"
+        ! grep -q '{{ test_ip }}' <<<"$out"
+      args:
+        executable: /bin/bash
+      register: _fw_absent
+      until: _fw_absent.rc == 0
+      retries: 20
+      delay: 2
+      changed_when: false

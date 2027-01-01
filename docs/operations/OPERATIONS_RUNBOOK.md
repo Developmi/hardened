@@ -165,6 +165,8 @@ make monitor-crowdsec
 
 CrowdSec never bans `crowdsec_trusted_cidrs` (default: `admin_cidr`, the range SSH is reachable from). Alerts from it still appear in `cscli alerts list`; they just produce no decision, and a ban already held there is removed on the next compliance run. To narrow the exemption to single admin nodes, set `crowdsec_trusted_cidrs` to a list of `/32` addresses in your private inventory; an empty list turns it off. If an admin is locked out before the deploy that applies this, free the address from the console with `cscli decisions delete --ip <address>`.
 
+`crowdsec_lapi_port` (default: `8088`) sets the single local API port shared by `/etc/crowdsec/config.yaml.local` (`listen_uri`), `/etc/crowdsec/local_api_credentials.yaml` (`url`), and `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml` (`api_url`). Only those URL lines are updated; `login`, `password`, and `api_key` are untouched and never printed, and existing file permissions and ownership are preserved. When upgrading an already-deployed host whose files are still on `8080`, the next compliance run aligns all three files, restarts CrowdSec, waits for LAPI `/health`, restarts the firewall bouncer (skipped on Debian 13+ and `detection_only`), and fails clearly if either fails to authenticate. Set `crowdsec_lapi_port: 8080` in your private inventory if a host must stay on `8080`.
+
 ### 1.7 Quality Gates
 
 ```bash

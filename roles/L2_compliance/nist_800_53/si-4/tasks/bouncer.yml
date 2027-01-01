@@ -4,6 +4,7 @@
 # ==============================================================================
 # Installs the iptables firewall bouncer. Only included when
 # crowdsec_mode == 'enforcement'. Detection-only mode skips this.
+# Debian 13 (trixie) has no packagecloud bouncer package.
 # ==============================================================================
 
 - name: "SI-4 | Install CrowdSec firewall bouncer (iptables)"
@@ -14,6 +15,18 @@
   when: not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
   tags: [crowdsec, l2-compliance, nist, si-4]
 
+- name: "SI-4 | Align CrowdSec firewall bouncer api_url"
+  ansible.builtin.lineinfile:
+    path: "{{ crowdsec_bouncer_config_path | default('/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml') }}"
+    regexp: '^(\s*)api_url:\s*.*$'
+    line: '\1api_url: http://127.0.0.1:{{ crowdsec_lapi_port }}/'
+    backrefs: true
+  register: _crowdsec_bouncer_install_url
+  no_log: true
+  diff: false
+  when: not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
 - name: "SI-4 | List CrowdSec bouncers"
   ansible.builtin.command: cscli bouncers list -o raw  # noqa: command-instead-of-module
   register: crowdsec_bouncers_list
@@ -21,17 +34,36 @@
   when: not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
   tags: [crowdsec, l2-compliance, nist, si-4]
 
-- name: "SI-4 | Register firewall bouncer"
-  ansible.builtin.command: cscli bouncers add firewall-bouncer  # noqa: command-instead-of-module
+- name: "SI-4 | Register firewall bouncer when none exists"
+  ansible.builtin.command: cscli bouncers add firewall-bouncer -o raw  # noqa: command-instead-of-module
   register: bouncer_add
-  when: (not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)) and ('firewall-bouncer' not in crowdsec_bouncers_list.stdout)
+  no_log: true
+  when:
+    - not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
+    - (crowdsec_bouncers_list.stdout_lines | default([])) | length <= 1
   changed_when: true
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Write generated firewall bouncer api_key"
+  ansible.builtin.lineinfile:
+    path: "{{ crowdsec_bouncer_config_path | default('/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml') }}"
+    regexp: '^(\s*)api_key:\s*.*$'
+    line: '\1api_key: {{ bouncer_add.stdout | trim }}'
+    backrefs: true
+  no_log: true
+  diff: false
+  when:
+    - not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
+    - bouncer_add is changed
+    - (bouncer_add.stdout | default('') | trim) | length > 0
   tags: [crowdsec, l2-compliance, nist, si-4]
 
 - name: "SI-4 | Enable and start firewall bouncer"
   ansible.builtin.systemd:
     name: crowdsec-firewall-bouncer
-    state: started
+    state: "{{ 'restarted' if (_crowdsec_bouncer_install_url.changed | default(false)) or (bouncer_add is changed) else 'started' }}"
     enabled: true
-  when: not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
+  when:
+    - not ansible_check_mode
+    - not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
   tags: [crowdsec, l2-compliance, nist, si-4]

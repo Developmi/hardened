@@ -10,6 +10,10 @@
   ansible.builtin.include_tasks: "{{ role_path }}/nist_800_53/si-4/tasks/agent.yml"
   tags: [crowdsec, l2-compliance, nist, si-4]
 
+- name: "SI-4 | Align CrowdSec LAPI port and verify authentication"
+  ansible.builtin.include_tasks: "{{ role_path }}/nist_800_53/si-4/tasks/lapi_port.yml"
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
 - name: "SI-4 | Never ban the trusted admin range"
   ansible.builtin.include_tasks: "{{ role_path }}/nist_800_53/si-4/tasks/trusted.yml"
   tags: [crowdsec, l2-compliance, nist, si-4]
