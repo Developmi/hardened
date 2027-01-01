@@ -65,4 +65,18 @@ check "caddy_ghcr_login defaults to true" test "$(tq $C/defaults/main.yml '.cadd
 for n in 'Login to GitHub Container Registry (GHCR)' 'Fail with actionable guidance if GHCR login fails'; do
   check "task is skipped when the login is off: $n" bash -c "$YQ -r '.. | select(has(\"name\") and .name == \"$n\") | .when' '$ROOT/$C/tasks/caddy.yml' | grep -q caddy_ghcr_login"
 done
+
+# 4. Remote log destination: off by default, https only, the password never written to the config file.
+O=roles/L3_observability
+AN='Create Alloy config (River — Caddy log shipping, D6)'
+c="$(render $O/general/tasks/stack.yml "$AN" '.["ansible.builtin.copy"].content' $O/defaults/main.yml)"
+check "no remote destination by default" bash -c "! grep -q 'loki.write \"remote\"' <<<\"\$1\"" _ "$c"
+check "local shipping is unchanged by default" grep -q 'forward_to = \[loki.write.caddy.receiver\]' <<<"$c"
+c="$(render $O/general/tasks/stack.yml "$AN" '.["ansible.builtin.copy"].content' $O/defaults/main.yml '{"observability_remote_loki_url":"https://logs.example.com/loki/api/v1/push","observability_remote_loki_user":"u","observability_remote_loki_password":"SECRETPW"}')" # pragma: allowlist secret
+check "remote destination is added" grep -q 'url = "https://logs.example.com/loki/api/v1/push"' <<<"$c"
+check "both destinations receive the logs" grep -q 'loki.write.caddy.receiver, loki.write.remote.receiver' <<<"$c"
+check "the password is read from the environment" grep -q 'sys.env("REMOTE_LOKI_PASSWORD")' <<<"$c"
+check "the password is never in the config" bash -c "! grep -q SECRETPW <<<\"\$1\"" _ "$c"
+check "a clear-text remote URL is refused" bash -c "grep -q \"'^https://\" '$ROOT/$O/general/tasks/stack.yml'"
+check "a missing alert contact is made visible" bash -c "$YQ -r '.[] | select(has(\"name\") and (.name | test(\"alerts reach nobody\"))) | .when' '$ROOT/$O/general/tasks/stack.yml' | grep -q observability_telegram_bot_token"
 exit $fail
