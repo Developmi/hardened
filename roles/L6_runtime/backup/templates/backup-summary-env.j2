@@ -1,0 +1,7 @@
+# /etc/restic/summary.env - Managed by Ansible. DO NOT EDIT.
+# Settings of the daily backup summary; the repository is the app-data repository the engine writes to.
+RESTIC_REPOSITORY={{ restic_appdata_repo_url }}
+BACKUP_SUMMARY_MAX_AGE_HOURS={{ backup_summary_max_age_hours }}
+BACKUP_SUMMARY_DROP_PCT={{ backup_summary_drop_pct }}
+BACKUP_SUMMARY_LIMIT_GB={{ backup_summary_limit_gb }}
+BACKUP_SUMMARY_EXTRA_TAGS="{{ backup_summary_extra_items }}"

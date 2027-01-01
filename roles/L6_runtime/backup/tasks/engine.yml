@@ -133,6 +133,25 @@
     - not (ansible_check_mode and 'Could not find the requested service' in (_tier1_timer_enable.msg | default('')))
   tags: [l6-runtime, backup, backup_engine, backup_tier1]
 
+# Daily summary (off by default). It reads the repository with --no-lock, so it never clashes with a running
+# backup, prune or check. Turning it off again removes the timer.
+- name: "Engine | Daily summary: require the Telegram settings"
+  ansible.builtin.assert:
+    that:
+      - restic_telegram_bot_token is defined
+      - restic_telegram_bot_token | length > 0
+      - restic_telegram_chat_id is defined
+      - restic_telegram_chat_id | length > 0
+    fail_msg: >-
+      backup_summary_enabled needs restic_telegram_bot_token and restic_telegram_chat_id
+      (the same settings as the failure alerts).
+  when: backup_summary_enabled | bool
+  tags: [l6-runtime, backup, backup_engine, backup_summary]
+
+- name: "Engine | Daily summary: deploy the script, settings, service and timer"
+  ansible.builtin.include_tasks: daily_summary.yml
+  tags: [l6-runtime, backup, backup_engine, backup_summary]
+
 - name: "Engine | Deploy the failure alert unit"
   ansible.builtin.template:
     src: backup-engine-failed@.service.j2

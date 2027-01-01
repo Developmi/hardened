@@ -125,3 +125,19 @@ enable_backups: true
 # ── Deployed applications per host (default empty) ──
 # Override in inventory/host_vars/<hostname>.yml with list of apps (e.g. [postgresql, n8n]).
 deployed_apps: []
+
+# ── Daily backup summary (off by default) ──
+# One Telegram message per day built from the restic repository (time, size and change of the latest snapshot of
+# every item, MISSING when none is recent, repository size against its limit). The immediate failure alerts stay.
+# Needs restic_telegram_bot_token / restic_telegram_chat_id, like the failure alerts.
+backup_summary_enabled: false
+# systemd OnCalendar expression, host local time. Set it after the last backup of the window.
+backup_summary_time: "*-*-* 06:00:00"
+# A snapshot older than this is reported as MISSING.
+backup_summary_max_age_hours: 26
+# A snapshot this much smaller than the previous one is a warning.
+backup_summary_drop_pct: 50
+# Size limit of the repository in GB (10 = the free tier of an object store); 80% warns, 100% fails.
+backup_summary_limit_gb: 10
+# Items listed as expected even without a timer of their own (space separated names).
+backup_summary_extra_items: ""

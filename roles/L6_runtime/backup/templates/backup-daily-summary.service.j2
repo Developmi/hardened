@@ -1,0 +1,11 @@
+# Jinja2 template: one-shot daily backup summary (read-only against the repository, restic --no-lock).
+[Unit]
+Description=Daily backup summary
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/restic/env
+EnvironmentFile=/etc/restic/summary.env
+ExecStart=/usr/bin/python3 -I /usr/local/bin/backup-daily-summary.py

@@ -1,0 +1,11 @@
+# Jinja2 template: daily backup summary timer.
+[Unit]
+Description=Daily backup summary timer
+
+[Timer]
+OnCalendar={{ backup_summary_time }}
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
