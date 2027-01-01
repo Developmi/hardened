@@ -43,6 +43,16 @@ db_exec() {
 # db_exec must use nothing but its arguments and the (exported) credential variable.
 export -f db_exec
 
+# Backups hold this lock shared (they never block each other); the apps pull holds it exclusively while it
+# converges applications. Wait a bounded time for a running pull, and fail loudly rather than back up
+# an application a pull may be recreating. The kernel drops the lock if this process dies.
+readonly BACKUP_LOCK_FILE="{{ backup_pull_lock_file | default('/run/hardened-backup.lock') }}"
+exec 8>>"$BACKUP_LOCK_FILE"
+if ! flock -s -w {{ backup_lock_wait_seconds | default(1800) }} 8; then
+  log "FATAL: the apps pull held $BACKUP_LOCK_FILE for more than {{ backup_lock_wait_seconds | default(1800) }}s; no backup was taken"
+  exit 1
+fi
+
 if [ ! -r "$RESTIC_ENV" ]; then
   log "FATAL: $RESTIC_ENV not readable - run deploy-backup-engine first"
   exit 1

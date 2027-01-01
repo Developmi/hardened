@@ -3,6 +3,11 @@
 platform_name: "Developmi Hardened"
 
 # Shared external Docker network (L3 observability stack, L4 caddy)
+# Lock shared by the backups (shared) and the apps pull (exclusive): a pull never runs during a backup.
+backup_pull_lock_file: /run/hardened-backup.lock
+# How long a backup waits for a running pull before it fails (seconds; a pull may take up to apps_pull_timeout).
+backup_lock_wait_seconds: 1800
+
 shared_network_name: "public_net"
 
 # Observability stack network (for VictoriaMetrics/Grafana/Loki)

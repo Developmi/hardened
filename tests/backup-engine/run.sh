@@ -25,7 +25,7 @@ print(tpl.render(
 PY
 }
 # engine <name> <profile json>: render the real template into $WORK/<name>.sh
-engine() { render "$2" | sed "s#/etc/restic/env#$WORK/env#g" >"$WORK/$1.sh"; }
+engine() { render "$2" | sed "s#/etc/restic/env#$WORK/env#g; s#/run/hardened-backup.lock#$WORK/backup.lock#g" >"$WORK/$1.sh"; }
 engine engine "$PG_PROFILE"
 : >"$WORK/env"
 
@@ -157,7 +157,7 @@ ENGINE=badret run "an invalid retention is refused before any backup" fail
 # Tier1: databases found by image are dumped with the account the container was created with, a failing
 # dump stores no snapshot and fails the run, and it never hides the other databases.
 T1="${TIER1_TEMPLATE:-$ROOT/roles/L6_runtime/backup/templates/backup-tier1.sh.j2}"
-"$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$T1" <<'PY' | sed "s#/etc/restic/env#$WORK/env#g" >"$WORK/tier1.sh"
+"$ROOT/tools/bin/uv" run --locked --project "$ROOT" python - "$T1" <<'PY' | sed "s#/etc/restic/env#$WORK/env#g; s#/run/hardened-backup.lock#$WORK/backup.lock#g" >"$WORK/tier1.sh"
 import sys, jinja2
 print(jinja2.Template(open(sys.argv[1]).read(), keep_trailing_newline=True).render(restic_appdata_repo_url="local:repo"))
 PY
