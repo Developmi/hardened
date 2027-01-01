@@ -8,6 +8,24 @@ status: active
 
 # Changelog
 
+## [9.10.0] - 2027-01-01
+
+Every new option is off or keeps the previous behaviour. Guide: [OPERATOR_OPTIONS](docs/security/OPERATOR_OPTIONS.md).
+
+### Added
+
+- Edge: `rate_limit.exclude_paths` per site (GET/HEAD on a static prefix or one exact file only; `*.js` style patterns are refused at preflight), `caddy_rate_limit_key` (default `{remote_host}`, unchanged), `caddy_expected_underscore_headers`, and notices for sites without `tls_client_auth`, CSP, Referrer-Policy or Permissions-Policy, and for the shared-bucket key behind a proxy. Missing `ingress_security_profiles` and a wrong `caddy_type` now have their own clear errors.
+- Backups: optional daily summary built from the restic repository (`backup_summary_*`, off by default), one entry per item, OK/FAILURE on the first line, repository size against its limit.
+- `container-drift-check`: read-only report of what containers really enforce (NoNewPrivs and CapEff from the process) and of containers older than the runtime.
+- Host options: `docker_prune_*` (cleanup schedule or removal), `unattended_reboot_*` (reboot window, off) with a pending-reboot notice, `caddy_ghcr_login` (skip the registry login for a public image).
+- Observability: `observability_remote_loki_url` (second Loki destination, https only, off) and a notice when no alert contact is set.
+- Self-tests: `check-caddy-rate-limit`, `check-backup-summary`, `check-backup-pull-lock`, `check-ops-options`, `check-container-drift` (part of `make lint`).
+
+### Changed
+
+- **Deployed servers:** the apps pull and the backups now exclude each other through a shared lock (`/run/hardened-backup.lock`). A pull that meets a running backup skips the round and exits 0; a backup waits up to `backup_lock_wait_seconds` (1800) for a running pull, then fails. Previously they could overlap, and a pull could recreate an application a backup had paused. Redeploy the backup engine and the apps role to pick it up.
+- The ingress catalog checks moved to `tasks/preflight_ingress.yml`; the rendered Caddyfile is byte-identical without the new options.
+
 ## [9.9.6] - 2026-12-30
 
 ### Fixed
