@@ -13,11 +13,16 @@
     crowdsec_ban_duration: 4h
     crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
     crowdsec_lapi_port: 8088
+    l2_security_enabled: false
+    l2_user_hardening_enabled: false
+    l2_tailscale_enabled: false
+    l2_crowdsec_enabled: true
+    l2_compliance_enabled: false
+    l2_lynis_enabled: false
   tasks:
-    - name: Include real SI-4 tasks
+    - name: Include real L2_compliance role (CrowdSec SI-4 only)
       ansible.builtin.include_role:
         name: "{{ playbook_dir }}/../../roles/L2_compliance"
-        tasks_from: ../nist_800_53/si-4/tasks/main.yml
   handlers:
     - name: Restart CrowdSec
       ansible.builtin.systemd:
