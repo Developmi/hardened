@@ -14,3 +14,12 @@ docker_log_max_file: "3"
 # Existing networks keep their subnet; only networks created afterwards use it.
 docker_address_pool_base: "172.26.0.0/16"
 docker_address_pool_size: 24
+
+# Weekly cleanup of unused images, stopped containers and networks (docker system prune -af). The defaults are
+# Sunday 03:00 and anything unused for a week. Set docker_prune_enabled: false to remove the cron job, for
+# example when images are kept for a fast rollback or pruned by something else.
+docker_prune_enabled: true
+docker_prune_minute: "0"
+docker_prune_hour: "3"
+docker_prune_weekday: "0"
+docker_prune_until: "168h"

@@ -56,3 +56,7 @@ caddy_memory_limit: 1G
 
 # CPU limit of the edge container (for example "1.0"). Empty leaves it unlimited.
 caddy_cpu_limit: ""
+
+# Log in to ghcr.io before pulling the edge image (needs github_username and vault_github_token). Set it to
+# false when the image is public: no token is then needed and none is sent.
+caddy_ghcr_login: true
