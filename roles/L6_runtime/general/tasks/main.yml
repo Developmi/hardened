@@ -100,7 +100,10 @@
   tags: [l6-runtime, docker, compose]
 
 - name: "Remove the duplicate docker apt entry"
-  ansible.builtin.include_tasks: "{{ role_path }}/../../_shared/remove_legacy_apt_list.yml"
+  ansible.builtin.include_tasks:
+    file: "{{ role_path }}/../../_shared/remove_legacy_apt_list.yml"
+    apply:
+      tags: [l6-runtime, docker, compose]
   vars:
     apt_list_name: docker
   tags: [l6-runtime, docker, compose]

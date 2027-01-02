@@ -25,5 +25,15 @@ check "other lists stay" test -e "$WORK/other.list"
 for f in L6_runtime/general/tasks/main.yml L2_compliance/general/tasks/tailscale/main.yml; do
   check "$f removes its duplicate before refreshing apt" bash -c \
     "awk '/remove_legacy_apt_list/{seen=1} /name: Refresh apt cache safely/{exit !seen}' '$ROOT/roles/$f'"
+  # A dynamic include passes --tags to its tasks only through apply.
+  check "$f runs it under --tags too" bash -c "grep -A3 'file: .*remove_legacy_apt_list' '$ROOT/roles/$f' | grep -q 'apply:'"
 done
+# Every include of a shared task file resolves from the role that runs it (role_path is the outermost
+# folder under roles/ that has tasks/).
+while IFS=: read -r file rel; do
+  role="$(dirname "$file")"
+  r="$role"; while [ "$r" != "$ROOT/roles" ]; do [ -d "$r/tasks" ] && role="$r"; r="$(dirname "$r")"; done
+  check "${file#"$ROOT"/} includes an existing $rel" test -f "$role/$rel"
+done < <(grep -rnoE 'role_path \}\}/[^ "]*_shared/[^ "]+\.yml' "$ROOT/roles" | sed -E 's/:[0-9]+:role_path \}\}\//:/')
+
 exit "$fail"
