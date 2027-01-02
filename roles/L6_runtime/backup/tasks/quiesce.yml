@@ -50,8 +50,8 @@
         restic backup --stdin-from-command \
           --stdin-filename "${app}_${volume}_${timestamp}.tar.gz" \
           --tag "volume,${app}" --host "$(hostname -s)" \
-          -- docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
-            -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data .
+          -- docker run --rm --init --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
+            -v "${volume}:/data:ro" "{{ backup_tar_image }}" timeout {{ backup_run_timeout_seconds | default(21600) }} tar czf - -C /data .
         docker unpause "$container"
         _backup_quiesce_paused=0
         trap - EXIT

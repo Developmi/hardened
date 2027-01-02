@@ -1,9 +1,11 @@
 [Unit]
 Description=Weekly Restic forget + prune - {{ ansible_hostname }}
 After=network-online.target
+OnFailure=backup-engine-failed@%n.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec={{ backup_run_timeout_seconds | default(21600) }}
 EnvironmentFile=-/etc/restic/env
 Environment="RESTIC_CACHE_DIR=/var/cache/restic"
 Environment="TMPDIR=/var/tmp/restic"

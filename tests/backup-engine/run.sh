@@ -65,6 +65,7 @@ case "$1" in
                 # Runs the client picker the engine sends (`sh -c`) against a container that has only
                 # the binaries of $STUB_CLIENT: MariaDB 11 has `mariadb-dump`, MySQL has `mysqldump`.
                 while [ "$1" != sh ]; do shift; done
+                [[ "$3" == *"exec timeout"* ]] && shift 4  # the in-container time limit wrapper
                 exec env PATH="$STUB_CLIENTS/${STUB_CLIENT:-none}" /bin/sh "${@:2}" ;;
             *python3*) while [ "$1" != python3 ]; do shift; done; shift; exec python3 "$@" ;;
             *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
@@ -301,6 +302,12 @@ gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q -- '-u backup appdb' || { 
 engine unknown '{"method": "oracle", "db_type": "postgres", "db_container": "testdb", "db_name": "appdb"}'
 ENGINE=unknown run "an engine the runner cannot dump fails the run" fail
 grep -q 'NOT backed up' "$WORK/out" || { echo "FAIL - the unsupported engine was not reported"; fail=1; }
+
+# Stopping the unit cannot stop a process inside a container, so every dump carries its own limit there.
+grep -q 'exec timeout 21600 "$@"' "$WORK/engine.sh" || { echo "FAIL - database dumps have no limit inside the container"; fail=1; }
+
+grep -q 'exec timeout {{ backup_run_timeout_seconds | default(21600) }} pg_dumpall' "$ROOT/roles/L6_runtime/backup/templates/backup-tier1.sh.j2" \
+    || { echo "FAIL - the Tier1 dump has no limit inside the container"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

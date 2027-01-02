@@ -1,0 +1,61 @@
+---
+- name: "GIVEN: A hung repository and a container to back up ({{ hung_unit }})"
+  ansible.builtin.copy:
+    dest: "{{ shim_dir }}/{{ item }}"
+    content: ""
+    mode: "0644"
+  loop: [hang, container-present, tier1-containers]
+
+- name: "GIVEN: A drop-in folder for {{ hung_unit }}"
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ hung_unit }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: "GIVEN: The stubs on PATH and a five second limit for {{ hung_unit }}"
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ hung_unit }}.service.d/hung-test.conf"
+    content: |
+      [Service]
+      Environment=PATH={{ shim_dir }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      TimeoutStartSec=5
+      TimeoutStopSec=5
+    mode: "0644"
+
+- name: "WHEN: Start {{ hung_unit }}"
+  ansible.builtin.shell: |
+    rm -f {{ shim_dir }}/quiesce.log
+    systemctl daemon-reload
+    systemctl start {{ hung_unit }}.service
+  register: hung_start
+  changed_when: false
+  failed_when: false
+
+- name: "GIVEN: Read what {{ hung_unit }} left behind"
+  ansible.builtin.shell: |
+    sleep 3
+    systemctl show --property=Result --value {{ hung_unit }}.service
+    journalctl -q -t hardened-backup | grep -c '{{ hung_unit }}' || true
+    pgrep -cxf 'sleep 611' || true
+    flock -n -x /run/hardened-backup.lock true && echo free || echo held
+    cat {{ shim_dir }}/quiesce.log 2>/dev/null || true
+  register: hung_after
+  changed_when: false
+
+- name: "THEN: {{ hung_unit }} failed on the limit, alerted, and left nothing running"
+  ansible.builtin.assert:
+    that:
+      - hung_start.rc != 0
+      - hung_after.stdout_lines[0] == 'timeout'
+      - hung_after.stdout_lines[1] | int >= 1
+      - hung_after.stdout_lines[2] | int == 0
+      - hung_after.stdout_lines[3] == 'free'
+      - hung_unit != 'backup-engine-quiesce-app' or 'unpause quiesce-app' in hung_after.stdout
+    fail_msg: "{{ hung_after.stdout_lines }}"
+
+- name: "CLEANUP: Remove the hang and the drop-in of {{ hung_unit }}"
+  ansible.builtin.shell: |
+    rm -rf {{ shim_dir }}/hang /etc/systemd/system/{{ hung_unit }}.service.d
+    systemctl daemon-reload
+    systemctl reset-failed
+  changed_when: false

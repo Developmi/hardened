@@ -68,7 +68,7 @@ dump_postgres() {
   restic backup --stdin-from-command \
     --stdin-filename "tier1_${container}_${TIMESTAMP}.sql.gz" \
     --tag "tier1,postgresql,${container}" --host "$HOST" \
-    -- bash -o pipefail -c 'docker exec -i "$1" sh -c '"'"'if [ -z "${PGPASSWORD:-}" ]; then if [ -n "${POSTGRES_PASSWORD:-}" ]; then export PGPASSWORD="$POSTGRES_PASSWORD"; elif [ -r "${POSTGRES_PASSWORD_FILE:-}" ]; then PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; export PGPASSWORD; fi; fi; unset PGHOST PGHOSTADDR; exec pg_dumpall -U "$1"'"'"' _ "$2" | gzip --rsyncable' _ "$container" "$user"
+    -- bash -o pipefail -c 'docker exec -i "$1" sh -c '"'"'if [ -z "${PGPASSWORD:-}" ]; then if [ -n "${POSTGRES_PASSWORD:-}" ]; then export PGPASSWORD="$POSTGRES_PASSWORD"; elif [ -r "${POSTGRES_PASSWORD_FILE:-}" ]; then PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; export PGPASSWORD; fi; fi; unset PGHOST PGHOSTADDR; exec timeout {{ backup_run_timeout_seconds | default(21600) }} pg_dumpall -U "$1"'"'"' _ "$2" | gzip --rsyncable' _ "$container" "$user"
 }
 
 # valkey_persistence_off prints "yes" only when the configuration shows persistence is off (`save` empty and
@@ -128,16 +128,16 @@ dump_clickhouse() {
   if docker exec "$container" sh -c \
       'command -v clickhouse-backup >/dev/null 2>&1'; then
     log "clickhouse: clickhouse-backup present on '$container'; using it"
-    docker exec "$container" clickhouse-backup create "$stamp" || return 1
+    docker exec "$container" timeout {{ backup_run_timeout_seconds | default(21600) }} clickhouse-backup create "$stamp" || return 1
   else
     log "clickhouse: clickhouse-backup absent on '$container'; falling back to clickhouse-client BACKUP"
-    docker exec "$container" clickhouse-client --query \
+    docker exec "$container" timeout {{ backup_run_timeout_seconds | default(21600) }} clickhouse-client --query \
       "BACKUP ALL TABLES TO Disk('backups', '${stamp}')" || return 1
   fi
   restic backup --stdin-from-command \
     --stdin-filename "tier1_${container}_${TIMESTAMP}.tar.gz" \
     --tag "tier1,clickhouse,${container}" --host "$HOST" \
-    -- docker exec -i "$container" sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
+    -- docker exec -i "$container" timeout {{ backup_run_timeout_seconds | default(21600) }} sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
 }
 
 found=0

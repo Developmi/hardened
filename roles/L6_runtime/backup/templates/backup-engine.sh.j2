@@ -31,12 +31,12 @@ log() { printf '%s backup-engine[%s]: %s\n' "$(date -Is)" "$APP" "$*" >&2; }
 # appears in `ps` and `docker inspect` never exposes exec-time env
 # (CRED-003/004).
 db_exec() {
-  local var="$1"; shift
-  if [ -n "${!var:-}" ]; then
-    docker exec -i -e "$var" "$@"
-  else
-    docker exec -i "$@"
-  fi
+  local var="$1" container="$2"; shift 2
+  local env=()
+  if [ -n "${!var:-}" ]; then env=(-e "$var"); fi
+  # Stopping the unit does not stop a process inside the container, so it carries its own limit.
+  docker exec -i "${env[@]}" "$container" \
+    sh -c 'command -v timeout >/dev/null 2>&1 && exec timeout {{ backup_run_timeout_seconds | default(21600) }} "$@"; exec "$@"' _ "$@"
 }
 
 # restic runs the dump in a child `bash -c`, which only sees exported functions and variables:
@@ -117,16 +117,16 @@ backup_clickhouse() {
   if docker exec "$CONTAINER" sh -c \
       'command -v clickhouse-backup >/dev/null 2>&1'; then
     log "clickhouse: clickhouse-backup present; using it for database '$db_name'"
-    docker exec "$CONTAINER" clickhouse-backup create "$stamp"
+    docker exec "$CONTAINER" timeout {{ backup_run_timeout_seconds | default(21600) }} clickhouse-backup create "$stamp"
   else
     log "clickhouse: clickhouse-backup absent; falling back to clickhouse-client BACKUP"
-    docker exec "$CONTAINER" clickhouse-client --query \
+    docker exec "$CONTAINER" timeout {{ backup_run_timeout_seconds | default(21600) }} clickhouse-client --query \
       "BACKUP DATABASE ${db_name} TO Disk('backups', '${stamp}')"
   fi
   restic backup --stdin-from-command \
     --stdin-filename "${stamp}.tar.gz" \
     --tag "db,clickhouse,${APP}" --host "$HOST" \
-    -- docker exec -i "$CONTAINER" sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
+    -- docker exec -i "$CONTAINER" timeout {{ backup_run_timeout_seconds | default(21600) }} sh -c 'tar -C /var/lib/clickhouse/backups -czf - .'
 }
 
 backup_db() {
@@ -192,7 +192,7 @@ backup_sqlite() {
   restic backup --stdin-from-command \
     --stdin-filename "${APP}_$(basename "$db_path")_${TIMESTAMP}.gz" \
     --tag "db,sqlite,${APP}" --host "$HOST" \
-    -- bash -o pipefail -c 'docker exec -i "$1" python3 -I -c "$SQLITE_PY" "$2" | gzip --rsyncable' _ \
+    -- bash -o pipefail -c 'docker exec -i "$1" timeout {{ backup_run_timeout_seconds | default(21600) }} python3 -I -c "$SQLITE_PY" "$2" | gzip --rsyncable' _ \
     "$CONTAINER" "$db_path"
   # Every stdin snapshot has a unique path, so grouping by path would keep them all: group by host+tags.
   restic forget --tag "$APP" --host "$HOST" --group-by host,tags --keep-within "$within" --prune
@@ -206,8 +206,8 @@ backup_volume_live() {
   restic backup --stdin-from-command \
     --stdin-filename "${APP}_${volume}_${TIMESTAMP}.tar.gz" \
     --tag "volume,${APP}" --host "$HOST" \
-    -- docker run --rm --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
-      -v "${volume}:/data:ro" "{{ backup_tar_image }}" tar czf - -C /data .
+    -- docker run --rm --init --security-opt no-new-privileges:true --cap-drop ALL --cap-add DAC_READ_SEARCH \
+      -v "${volume}:/data:ro" "{{ backup_tar_image }}" timeout {{ backup_run_timeout_seconds | default(21600) }} tar czf - -C /data .
 }
 
 # A declared volume that could not be backed up is counted here and ends the run non-zero.

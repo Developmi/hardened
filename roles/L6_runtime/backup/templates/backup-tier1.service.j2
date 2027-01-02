@@ -11,6 +11,7 @@ OnFailure=backup-engine-failed@%n.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec={{ backup_run_timeout_seconds | default(21600) }}
 ExecStart=/usr/local/bin/backup-tier1.sh
 EnvironmentFile=-/etc/restic/env
 Nice=10

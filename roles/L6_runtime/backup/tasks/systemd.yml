@@ -39,6 +39,15 @@
   notify: reload systemd
   tags: [l6-runtime, stack_backup, restic]
 
+# The units above alert through this one; the engine path deploys it too.
+- name: "Deploy the failure alert unit"
+  ansible.builtin.template:
+    src: backup-engine-failed@.service.j2
+    dest: "/etc/systemd/system/backup-engine-failed@.service"
+    mode: "0644"
+  notify: reload systemd
+  tags: [l6-runtime, stack_backup, restic]
+
 - name: "Reload systemd daemon (flush handlers)"
   ansible.builtin.meta: flush_handlers
   tags: [l6-runtime, stack_backup, restic]

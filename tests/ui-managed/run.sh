@@ -11,6 +11,7 @@ IMAGE="$REF@$DIGEST"
 NAME="ui-managed-test-$$"
 WORK="$(mktemp -d)"
 fail=0
+# shellcheck disable=SC2329 # run by the EXIT trap
 cleanup() {
   docker rm -f "$NAME" "$NAME-app" >/dev/null 2>&1
   docker network rm "$NAME" >/dev/null 2>&1
@@ -141,6 +142,7 @@ code() { # code <site> <path> [curl args]  -> HTTP status, 000 when the connecti
     -A 'Mozilla/5.0' -H 'Accept: */*' "$@" "https://$h:$PORT$p"
 }
 ws() { code "$1" "${2:-/app}" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"; }
+# shellcheck disable=SC2329 # run through check
 is() { local want="$1" got="$2"; [ "$got" = "$want" ] || { echo "  want $want, got $got"; return 1; }; }
 for _ in $(seq 30); do [ "$(code git-ws /app)" = 200 ] && break; sleep 1; done
 if [ "$(code git-ws /app)" != 200 ]; then docker logs "$NAME" 2>&1 | tail -20; echo "FAIL: caddy did not start"; exit 1; fi

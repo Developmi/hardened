@@ -3,9 +3,11 @@ Description=Restic daily backup - all services ({{ ansible_hostname }})
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+OnFailure=backup-engine-failed@%n.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec={{ backup_run_timeout_seconds | default(21600) }}
 EnvironmentFile=-/etc/restic/env
 Environment="RESTIC_CACHE_DIR=/var/cache/restic"
 Environment="TMPDIR=/var/tmp/restic"
