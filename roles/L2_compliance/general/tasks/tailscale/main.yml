@@ -101,6 +101,12 @@
     enabled: true
   tags: [l2-compliance, tailscale]
 
+- name: "Remove the duplicate tailscale apt entry"
+  ansible.builtin.include_tasks: "{{ role_path }}/../../_shared/remove_legacy_apt_list.yml"
+  vars:
+    apt_list_name: tailscale
+  tags: [l2-compliance, tailscale]
+
 - name: Refresh apt cache safely
   ansible.builtin.apt:
     update_cache: true

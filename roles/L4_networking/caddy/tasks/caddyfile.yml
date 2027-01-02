@@ -1,0 +1,29 @@
+---
+# The file on disk is the `caddy fmt` form of the template, so format before comparing: otherwise every run
+# (and check mode) reports a change. `fmt -` exits non-zero when it had to reformat, and prints the result.
+# Where the image cannot run yet (first deploy), the unformatted render is written and caddy.yml formats it.
+- name: Format the rendered Caddyfile
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -i, --network, none, --pull, never, --entrypoint, caddy, "{{ caddy_image }}", fmt, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'Caddyfile.j2') }}"
+  register: _caddy_fmt
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [l4-networking, ingress]
+
+- name: Create Caddyfile from template
+  ansible.builtin.copy:
+    content: |
+      {{ _caddy_fmt.stdout | default('', true) or (lookup('ansible.builtin.template', 'Caddyfile.j2') | trim) }}
+    dest: "{{ app_base_dir }}/ingress/Caddyfile"
+    mode: "0644"
+    # Effective uid/gid (1337, or 1337 + subuid offset under dockremap userns):
+    # Caddy only reads this file (ro bind), but the ephemeral `caddy fmt` runner
+    # (same image, USER 1337) must be able to OVERWRITE it in place. Under
+    # userns-remap, container root != host root, so a root-owned file is not
+    # writable by any remapped container user (docker docs + forums: ownership
+    # of bind-mount sources must match the remapped uid).
+    owner: "{{ _caddy_effective_uid | int }}"
+    group: "{{ _caddy_effective_gid | int }}"
+  tags: [l4-networking, ingress]

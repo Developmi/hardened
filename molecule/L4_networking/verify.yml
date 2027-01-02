@@ -694,7 +694,7 @@
 
     # Whitespace is normalized on both sides: the deploy runs `caddy fmt`, so only
     # the directives and their order are the contract.
-    - name: "THEN: The default (muscle) Caddyfile only gained the Cloudflare IPv6 ranges"
+    - name: "THEN: The default (muscle) Caddyfile matches the golden file"
       ansible.builtin.assert:
         that:
           - (edge_default.split('\n') | map('trim') | reject('equalto', '') | join('\n')) == edge_golden
@@ -965,3 +965,41 @@
         path: /usr/local/bin/docker
         state: absent
       when: docker_stub is changed
+
+    # A deploy of another layer refreshes the version the login banner shows, only where L1 wrote it.
+    - name: "GIVEN: A login banner of an older release"
+      ansible.builtin.copy:
+        dest: /etc/motd
+        content: "Stack Developmi\nv0.0.0\n"
+        mode: "0644"
+
+    - name: "WHEN: Another layer refreshes the banner"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml
+
+    - name: "THEN: Read the banner"
+      ansible.builtin.command:
+        cmd: cat /etc/motd
+      register: _banner
+      changed_when: false
+
+    - name: "THEN: It shows the release of this checkout"
+      ansible.builtin.assert:
+        that:
+          - "'v0.0.0' not in _banner.stdout"
+          - "'v' ~ (lookup('ansible.builtin.file', playbook_dir ~ '/../../pyproject.toml') | regex_search('(?m)^version = \"([^\"]+)\"', '\\\\1') | first) in _banner.stdout"
+
+    - name: "GIVEN: A banner the platform did not write"
+      ansible.builtin.copy:
+        dest: /etc/motd
+        content: "Welcome\n"
+        mode: "0644"
+
+    - name: "WHEN: Another layer runs the refresh"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml
+
+    - name: "THEN: It is left alone"
+      ansible.builtin.command:
+        cmd: cat /etc/motd
+      register: _banner
+      changed_when: false
+      failed_when: _banner.stdout != 'Welcome'

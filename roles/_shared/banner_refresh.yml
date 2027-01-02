@@ -1,0 +1,14 @@
+---
+# The login banner names the platform version. L1 writes it, so a run of any other layer refreshes it,
+# only on a host where L1 already did.
+- name: "Banner | Read the login banner"
+  ansible.builtin.slurp:
+    src: /etc/motd
+  register: _motd
+  failed_when: false
+
+- name: "Banner | Refresh the platform version of the login banners"
+  ansible.builtin.include_role:
+    name: L1_os_baseline
+    tasks_from: banner.yml
+  when: "'Stack Developmi' in (_motd.content | default('') | b64decode)"

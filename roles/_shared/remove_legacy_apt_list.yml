@@ -1,0 +1,13 @@
+---
+# A vendor install script leaves <name>.list next to the deb822 <name>.sources: the same repository twice,
+# and apt refuses to update when their Signed-By differ. Needs: apt_list_name.
+- name: "Apt | Check the deb822 source of {{ apt_list_name }}"
+  ansible.builtin.stat:
+    path: "{{ apt_sources_dir | default('/etc/apt/sources.list.d') }}/{{ apt_list_name }}.sources"
+  register: _apt_sources
+
+- name: "Apt | Remove the duplicate {{ apt_list_name }}.list"
+  ansible.builtin.file:
+    path: "{{ apt_sources_dir | default('/etc/apt/sources.list.d') }}/{{ apt_list_name }}.list"
+    state: absent
+  when: _apt_sources.stat.exists

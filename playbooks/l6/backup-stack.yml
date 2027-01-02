@@ -17,3 +17,7 @@
       tags: [l6-runtime, stack_backup, restic]
   roles:
     - role: L6_runtime/backup
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml

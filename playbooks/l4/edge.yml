@@ -58,3 +58,7 @@
     - name: "L4 | Dispatch to L4_networking adapter"
       ansible.builtin.include_role:
         name: "L4_networking/{{ reverse_proxy_backend | default('caddy') }}"
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml

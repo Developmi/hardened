@@ -353,6 +353,8 @@
         password: "{{ vault_github_token }}"
         reauthorize: true
       register: _ghcr_login
+      # A registry session, not configuration: with reauthorize it would report a change on every run.
+      changed_when: false
       failed_when: false
       no_log: true
       when: caddy_ghcr_login | bool

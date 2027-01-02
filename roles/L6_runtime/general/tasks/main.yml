@@ -99,6 +99,12 @@
     state: present
   tags: [l6-runtime, docker, compose]
 
+- name: "Remove the duplicate docker apt entry"
+  ansible.builtin.include_tasks: "{{ role_path }}/../../_shared/remove_legacy_apt_list.yml"
+  vars:
+    apt_list_name: docker
+  tags: [l6-runtime, docker, compose]
+
 - name: Refresh apt cache safely (Docker install dependency)
   ansible.builtin.apt:
     update_cache: true

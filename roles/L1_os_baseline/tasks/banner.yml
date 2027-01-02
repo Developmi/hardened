@@ -1,0 +1,4 @@
+---
+# Entry point for roles/_shared/banner_refresh.yml: the banner tasks live outside tasks/.
+- name: "Banner | Deploy the login banners"
+  ansible.builtin.include_tasks: "{{ role_path }}/general/tasks/motd_banner.yml"

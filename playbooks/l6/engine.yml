@@ -16,3 +16,7 @@
       tags: [l6-runtime, docker, compose]
   roles:
     - role: L6_runtime/general
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml

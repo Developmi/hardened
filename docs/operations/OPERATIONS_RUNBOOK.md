@@ -645,18 +645,9 @@ Loopback-only management interface for runtime WAF mode/exclusion tuning. Deploy
 
 The UI is NOT attached to `public_net` — it only sees `caddy-admin-net`. This shrinks the admin trust boundary: a compromised `public_net` container could previously POST /load to the admin API; now only caddy-waf and caddy-waf-ui share the control plane. `CADDY_ADMIN_URL=http://caddy-waf:2019` resolves via Docker DNS on the admin network.
 
-**Access:**
-
-```bash
-# UI is only reachable via loopback (127.0.0.1:8080)
-# Access via SSH tunnel:
-ssh -L 8080:127.0.0.1:8080 user@<host>
-# Then open http://127.0.0.1:8080 in your browser
-```
-
 **Access via Tailscale Serve:**
 
-The UI can also be exposed to the tailnet via `tailscale serve` (HTTPS with a MagicDNS certificate, tailnet-only, never Funnel). Tailnet ACLs still apply to the serve listener: when `tailscale_acl_serve_enabled` is true in global tailnet policy (`inventory/group_vars/all/tailscale.yml`), the L2 ACL template renders an accept rule (operator sources → `tag:muscle:<serve_port>`). When `tailscale_serve_enabled` is true on the node, the host firewall (ufw/nftables) opens `<serve_port>` on `tailscale0` and activates Serve — both automatically.
+The UI only listens on loopback (127.0.0.1:8080), and an SSH tunnel does not reach it: the SSH hardening sets `AllowTcpForwarding no`. It is exposed to the tailnet via `tailscale serve` (HTTPS with a MagicDNS certificate, tailnet-only, never Funnel). Tailnet ACLs still apply to the serve listener: when `tailscale_acl_serve_enabled` is true in global tailnet policy (`inventory/group_vars/all/tailscale.yml`), the L2 ACL template renders an accept rule (operator sources → `tag:muscle:<serve_port>`). When `tailscale_serve_enabled` is true on the node, the host firewall (ufw/nftables) opens `<serve_port>` on `tailscale0` and activates Serve — both automatically.
 
 **Prerequisites (2-center canonical partition: Declarative Public vs SOPS Encrypted):**
 

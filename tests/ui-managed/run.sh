@@ -200,6 +200,26 @@ done
 headers "ui-paths unlisted-path" ui-paths /other
 headers "ui-redir-ws IP-blocked" ui-redir-ws /app
 
+# The role writes the file `caddy fmt` leaves on disk, so the next run and check mode report no change.
+cat >"$WORK/caddyfile.yml.play" <<PB
+- hosts: localhost
+  gather_facts: false
+  vars_files:
+    - $ROOT/inventory/group_vars/all/cloudflare.yml
+    - $ROOT/inventory/group_vars/all/main.yml
+    - $ROOT/inventory/group_vars/all/images.yml
+    - $ROLE/defaults/main.yml
+  tasks:
+    - ansible.builtin.include_role: {name: L4_networking/caddy, tasks_from: caddyfile}
+PB
+fmt() { timeout 60 docker run --rm --network none --user "$(id -u):$(id -g)" -v "$WORK/ingress/Caddyfile:/etc/caddy/Caddyfile" --entrypoint caddy "$IMAGE" fmt "$@" /etc/caddy/Caddyfile >/dev/null 2>&1; }
+again() { pb "$WORK/caddyfile.yml.play" -e "@$WORK/catalog.json" -e "caddy_image=$IMAGE" -e waf_mode_default=enforcement -e tailscale_subnet=100.64.0.0/10 -e caddy_type=muscle -e caddy_node_id=muscle-1 -e caddy_acme_email=user@example.com -e "_caddy_effective_uid=$(id -u)" -e "_caddy_effective_gid=$(id -g)" "$@"; }
+out="$(again)" || { echo "$out" | tail -20; echo "FAIL: first Caddyfile render"; fail=1; }
+fmt --overwrite # the role's fmt step, which follows the first render
+check "the rendered Caddyfile is already formatted" fmt --diff
+out="$(again --check)"; check "check mode reports no Caddyfile change" grep -q 'changed=0 ' <<<"$out"
+out="$(again)"; check "a second run reports no Caddyfile change" grep -q 'changed=0 ' <<<"$out"
+
 # The versioned no-audit paths apply to the UI's overlay too: the token never reaches a log.
 code ui-plain '/v1/confirm/SECRETTOKEN123?q=%3Cscript%3Ealert(1)%3C/script%3E' >/dev/null
 sleep 1

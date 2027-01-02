@@ -30,3 +30,7 @@
       vars:
         observability_prepare_exporters: false
         observability_prepare_stack: true
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml

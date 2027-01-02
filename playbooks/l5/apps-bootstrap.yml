@@ -14,3 +14,7 @@
         apply:
           tags: [l5-apps-bootstrap]
       tags: [l5-apps-bootstrap]
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml
