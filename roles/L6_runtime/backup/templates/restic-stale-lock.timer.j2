@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily report of stale restic locks ({{ ansible_hostname }})
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

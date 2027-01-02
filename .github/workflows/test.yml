@@ -72,7 +72,7 @@ jobs:
         run: make tools
 
       - name: Dump real MariaDB 11, older MariaDB and MySQL containers
-        run: make test-backup-mysql
+        run: make test-backup-mysql check-stale-lock
 
   edge-real-image:
     name: Edge rules against the real caddy-waf image

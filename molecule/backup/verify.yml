@@ -2302,6 +2302,16 @@
           - stale_units.results | map(attribute='stat.exists') | min
         fail_msg: "restic-backup-stale service/timer templates are missing"
 
+    - name: "GIVEN: The stale lock report timer"
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, restic-stale-lock.timer]
+      changed_when: false
+
+    - name: "WHEN/THEN: The stale lock report runs against a repository without locks"
+      ansible.builtin.shell: |
+        PATH={{ shim_dir }}:$PATH /usr/local/bin/restic-stale-lock-check.sh "local:repo"
+      changed_when: false
+
     # ---------------------------------------------------------------------------
     # A hung run ends as failed, alerts, and leaves no process, lock or paused container.
     # ---------------------------------------------------------------------------

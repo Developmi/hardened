@@ -606,7 +606,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-ui-managed test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-stale-lock check-apt-duplicates check-ui-managed test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -695,6 +695,9 @@ check-backup-summary: ## Self-test: the daily backup summary (OK/FAILURE, missin
 
 check-ui-managed: ## Run the pinned caddy-waf image: websockets, IP rules, vpn_only, WAF and versioned settings on UI-managed and plain sites
 	@bash tests/ui-managed/run.sh
+
+check-stale-lock: ## Run the pinned restic: a dead run's lock is reported, a live one is not, none is removed
+	@bash tests/stale-lock/run.sh
 
 check-apt-duplicates: ## Self-test: the duplicate vendor .list next to a deb822 source is removed
 	@bash tests/apt-duplicates/run.sh
