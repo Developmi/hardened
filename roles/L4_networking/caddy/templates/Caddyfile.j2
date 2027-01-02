@@ -526,6 +526,17 @@ transport http {
         {% endfor %}
         -Server
     }
+
+    # SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+    handle_errors {
+        header {
+            Strict-Transport-Security   "{{ caddy_hsts_header }}"
+            X-Content-Type-Options      "nosniff"
+            X-Frame-Options             "{{ svc.x_frame_options | default('DENY') }}"
+            -Server
+        }
+        respond "" {err.status_code}
+    }
 }
 {% endif %}
 {% endif %}

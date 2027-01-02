@@ -226,6 +226,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 api.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -258,6 +268,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 *.example.com {
@@ -292,6 +312,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 plain.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -321,6 +351,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 std.example.com {
@@ -354,6 +394,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 wsstd.example.com {
@@ -405,6 +455,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 ws.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -447,5 +507,15 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }

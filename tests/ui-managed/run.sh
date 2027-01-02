@@ -183,8 +183,7 @@ check "ui-xff: forged client address headers are ignored" is 000 \
 for n in 1 2; do code git-limit /app -H "CF-Connecting-IP: 192.0.2.$n" >/dev/null; done
 check "git-limit: a forged client address does not get a new bucket" is 429 "$(code git-limit /app -H 'CF-Connecting-IP: 192.0.2.3')"
 
-# Security headers on served, upgraded and edge-refused responses. The WAF 403 and the limiter 429 are
-# error responses, which Caddy writes without them (known gap, docs/ROADMAP.md).
+# Security headers on served, upgraded, refused and error responses.
 headers() { # headers <label> <site> <path> [curl args]
   local label="$1" h="$2.test" p="$3" out; shift 3
   out="$(curl -ks --http1.1 --max-time 3 -D - -o /dev/null --resolve "$h:$PORT:127.0.0.1" -A 'Mozilla/5.0' -H 'Accept: */*' "$@" "https://$h:$PORT$p")"
@@ -196,9 +195,13 @@ for s in git-ws ui-ws; do
   headers "$s normal" "$s" /app
   headers "$s websocket" "$s" /app -H 'Connection: Upgrade' -H 'Upgrade: websocket'
   headers "$s sensitive-path" "$s" /app/x.bak
+  headers "$s WAF-blocked" "$s" "$ATTACK"
+  check "$s: a WAF-blocked response keeps its status and hides the server" bash -c \
+    "out=\"\$(curl -ks --max-time 3 -D - -o /dev/null --resolve '$s.test:$PORT:127.0.0.1' 'https://$s.test:$PORT$ATTACK')\"; grep -q ' 403' <<<\"\$out\" && ! grep -qi '^server:' <<<\"\$out\""
 done
 headers "ui-paths unlisted-path" ui-paths /other
 headers "ui-redir-ws IP-blocked" ui-redir-ws /app
+headers "git-limit rate-limited" git-limit /app
 
 # The role writes the file `caddy fmt` leaves on disk, so the next run and check mode report no change.
 cat >"$WORK/caddyfile.yml.play" <<PB
