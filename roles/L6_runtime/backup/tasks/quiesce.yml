@@ -43,8 +43,9 @@
         _backup_quiesce_container="$container"
         _backup_quiesce_paused=0
         trap _backup_quiesce_cleanup EXIT
-        docker pause "$container"
+        # Set first: a pause that is interrupted may still have paused the container.
         _backup_quiesce_paused=1
+        docker pause "$container"
         # DAC_READ_SEARCH lets root read files only their owner may read; --stdin-from-command
         # stores no snapshot when the tar fails.
         restic backup --stdin-from-command \

@@ -37,5 +37,11 @@ check "a lock left by a killed backup fails the check" test "$rc" -ne 0
 check "the report says how to remove it" grep -q 'restic .*unlock' <<<"$out"
 check "the check never removes a lock" test "$(locks)" -ge 1
 check "a repository that cannot be read fails the check" bash -c "! bash '$SCRIPT' '$WORK/nothing' >/dev/null 2>&1"
+# A lock nobody can read may be stale: silence would hide it for ever.
+rm -f "$WORK"/repo/locks/*
+printf 'not a lock' >"$WORK/repo/locks/$(openssl rand -hex 32)"
+bash "$SCRIPT" "$WORK/repo" >/dev/null 2>&1; rc=$?
+check "an unreadable lock fails the check" test "$rc" -ne 0
+
 [ "$fail" -eq 0 ] && echo "stale-lock: ok"
 exit "$fail"

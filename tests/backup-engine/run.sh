@@ -48,7 +48,7 @@ case "$1" in
         [ -n "${STUB_PGVECTOR:-}" ] && printf 'vecdb pgvector/pgvector:pg17\n'
         [ -n "${STUB_MONGO:-}" ] && printf 'docs mongo:7\n'
         exit 0 ;;
-    pause|unpause) echo "$1" >>"$STUB_REPO/pause-log"; exit 0 ;;
+    pause|unpause) echo "$1" >>"$STUB_REPO/pause-log"; [ "$1" = pause ] && [ -n "${STUB_PAUSE_FAIL:-}" ] && exit 1; exit 0 ;;
     run)
         # The tar container: root cannot read a file only its owner may read unless DAC_READ_SEARCH is added.
         [ -n "${STUB_TAR_FAIL:-}" ] && { echo "tar: boom" >&2; exit 1; }
@@ -252,6 +252,12 @@ vrun "a failing quiesced tar fails the run" fail 1 STUB_MOUNTS="$MOUNTS" STUB_TA
 [ ! -e "$WORK/repo/snapshot" ] || { echo "FAIL - a failed quiesced tar was kept as a snapshot"; fail=1; }
 [ "$(grep -c . "$WORK/repo/pause-log" 2>/dev/null)" = 2 ] && [ "$(tail -1 "$WORK/repo/pause-log")" = unpause ] \
     || { echo "FAIL - a failed quiesced tar did not leave the container unpaused"; fail=1; }
+# A pause that is interrupted may still have paused the container.
+vrun "a failing pause fails the run" fail 0 STUB_MOUNTS="$MOUNTS" STUB_PAUSE_FAIL=1
+[ "$(tail -1 "$WORK/repo/pause-log")" = unpause ] || { echo "FAIL - a failed pause was not followed by an unpause"; fail=1; }
+# Stopping a unit waits for the unpause instead of killing the runner after the default 90 seconds.
+grep -qx 'TimeoutStopSec=600' "$ROOT/roles/L6_runtime/backup/templates/backup-engine.service.j2" \
+    || { echo "FAIL - the engine unit has no stop timeout"; fail=1; }
 
 # The deploy-time inspect uses the same --format: one entry per line and a closed {{range}}.
 RESOLVE="$ROOT/roles/L6_runtime/backup/tasks/resolve.yml"
