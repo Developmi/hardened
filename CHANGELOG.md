@@ -8,6 +8,16 @@ status: active
 
 # Changelog
 
+## [9.10.3] - 2027-01-01
+
+### Fixed
+
+- CrowdSec role now cleanly adopts an existing installation without duplicate APT repositories or duplicate log readers:
+  - Removes legacy `/etc/apt/sources.list.d/crowdsec.list` only when `/etc/apt/sources.list.d/crowdsec.sources` is present, preventing `apt-get update` duplicate-source warnings.
+  - Cleans duplicate `/var/log/auth.log` and `/var/log/syslog` entries from installer-created files (`/etc/crowdsec/acquis.yaml`, `/etc/crowdsec/acquis.d/setup.linux.yaml`, `/etc/crowdsec/acquis.d/setup.sshd.yaml`): files wholly covered by hardened are retired (`acquis.yaml` is left empty with a comment so `config.yaml` references remain valid; `setup.*.yaml` files are removed), while any additional source (for example `/var/log/kern.log`) is kept in place without duplicating the covered logs.
+  - Never touches `/etc/crowdsec/acquis.d/setup.auditd.yaml` or custom user files in `/etc/crowdsec/acquis.d/`.
+- `molecule/crowdsec` now recreates the legacy `crowdsec.list`, `acquis.yaml`, `setup.linux.yaml` (with `kern.log`), `setup.sshd.yaml`, and `setup.auditd.yaml` layout and verifies with real CrowdSec that `apt-get update` has no duplicate warning, each active log appears once, a test line in `auth.log` is read exactly once, `setup.auditd.yaml` is unchanged, `crowdsec` stays active after restart, and a second run reports `changed=0`.
+
 ## [9.10.2] - 2027-01-01
 
 ### Fixed

@@ -111,6 +111,137 @@
       no_log: true
       changed_when: false
 
+    - name: Verify apt-get update emits no duplicate crowdsec source warnings
+      ansible.builtin.command: apt-get update
+      register: _apt_update
+      changed_when: false
+
+    - name: Assert no duplicate crowdsec apt repository warning
+      ansible.builtin.assert:
+        that:
+          - "'configured multiple times' not in ((_apt_update.stdout ~ _apt_update.stderr) | lower)"
+        fail_msg: "Duplicate APT source warning detected: {{ _apt_update.stderr }}"
+
+    - name: Verify legacy APT list and acquisition files were adopted cleanly (upgrade)
+      when: "'crowdsec_upgrade' in group_names"
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import hashlib, json, os, sys, yaml
+            errors = []
+            if os.path.exists("/etc/apt/sources.list.d/crowdsec.list"):
+                errors.append("crowdsec.list still exists")
+            if not os.path.exists("/etc/apt/sources.list.d/crowdsec.sources"):
+                errors.append("crowdsec.sources missing")
+            if os.path.exists("/etc/crowdsec/acquis.d/setup.sshd.yaml"):
+                errors.append("setup.sshd.yaml still exists")
+            if os.path.exists("/etc/crowdsec/acquis.yaml"):
+                docs = [d for d in yaml.safe_load_all(open("/etc/crowdsec/acquis.yaml", encoding="utf-8")) if d]
+                for d in docs:
+                    for fn in d.get("filenames", []):
+                        if fn in ("/var/log/auth.log", "/var/log/syslog"):
+                            errors.append(f"acquis.yaml still reads {fn}")
+            if not os.path.exists("/etc/crowdsec/acquis.d/setup.linux.yaml"):
+                errors.append("setup.linux.yaml was deleted instead of keeping /var/log/kern.log")
+            else:
+                docs = [d for d in yaml.safe_load_all(open("/etc/crowdsec/acquis.d/setup.linux.yaml", encoding="utf-8")) if d]
+                files = [fn for d in docs for fn in d.get("filenames", [])]
+                if "/var/log/kern.log" not in files:
+                    errors.append("setup.linux.yaml lost /var/log/kern.log")
+                if "/var/log/syslog" in files:
+                    errors.append("setup.linux.yaml still duplicates /var/log/syslog")
+            with open("/tmp/crowdsec_pre_snapshot.json", encoding="utf-8") as f:
+                pre = json.load(f)
+            with open("/etc/crowdsec/acquis.d/setup.auditd.yaml", "rb") as f:
+                now_sha = hashlib.sha256(f.read()).hexdigest()
+            if now_sha != pre["auditd_sha256"]:
+                errors.append("setup.auditd.yaml was modified")
+            if errors:
+                sys.stderr.write("; ".join(errors) + "\n")
+                sys.exit(1)
+      changed_when: false
+
+    - name: Verify each active log source is configured exactly once
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import collections, glob, os, sys, yaml
+            counts = collections.Counter()
+            paths = []
+            if os.path.exists("/etc/crowdsec/acquis.yaml"):
+                paths.append("/etc/crowdsec/acquis.yaml")
+            paths.extend(sorted(glob.glob("/etc/crowdsec/acquis.d/*.yaml")))
+            for p in paths:
+                with open(p, encoding="utf-8") as f:
+                    for doc in yaml.safe_load_all(f):
+                        if not isinstance(doc, dict):
+                            continue
+                        for fn in doc.get("filenames") or []:
+                            counts[fn] += 1
+            dups = {k: v for k, v in counts.items() if v > 1}
+            if dups:
+                sys.stderr.write(f"duplicate acquisition sources: {dups}\n")
+                sys.exit(1)
+            for req in ("/var/log/auth.log", "/var/log/syslog"):
+                if counts[req] != 1:
+                    sys.stderr.write(f"expected {req} once, got {counts[req]}\n")
+                    sys.exit(1)
+      changed_when: false
+
+    - name: Verify a single auth.log line is read exactly once by CrowdSec
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import datetime, json, subprocess, sys, time
+            def auth_lines_read():
+                out = subprocess.check_output(["cscli", "metrics", "-o", "json"], text=True)
+                data = json.loads(out) or {}
+                acq = data.get("acquisition") or {}
+                total = 0
+                for k, v in acq.items():
+                    if k.endswith("/var/log/auth.log") or k == "/var/log/auth.log":
+                        total += int((v or {}).get("reads", 0))
+                return total
+            before = auth_lines_read()
+            ts = datetime.datetime.now().strftime("%b %d %H:%M:%S")
+            line = f"{ts} test-host sshd[12345]: Failed password for invalid user verifyuser from 192.0.2.99 port 2222 ssh2\n"
+            with open("/var/log/auth.log", "a", encoding="utf-8") as f:
+                f.write(line)
+                f.flush()
+            delta = 0
+            for _ in range(15):
+                time.sleep(1)
+                delta = auth_lines_read() - before
+                if delta >= 1:
+                    break
+            # Wait briefly to make sure no duplicate tailer counts the line a second time.
+            time.sleep(2)
+            delta = auth_lines_read() - before
+            if delta != 1:
+                sys.stderr.write(f"expected auth.log read delta=1, got {delta}\n")
+                sys.exit(1)
+      changed_when: false
+
+    - name: Restart CrowdSec and confirm it stays active
+      ansible.builtin.systemd:
+        name: crowdsec
+        state: restarted
+
+    - name: Wait for CrowdSec LAPI after restart
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/health"
+        status_code: 200
+      register: _post_restart_health
+      until: _post_restart_health.status == 200
+      retries: 15
+      delay: 2
+
     - name: Add test decision on documentation IP 192.0.2.10
       ansible.builtin.command: "cscli decisions add --ip {{ test_ip }} --duration 2m --reason molecule-verify"  # noqa: command-instead-of-module
       changed_when: true
