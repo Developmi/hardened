@@ -28,7 +28,15 @@ status: active
 
 - Backup units have a time limit, alert when they hit it and leave no process or lock behind.
 - A second deploy and check mode report no change on the edge; duplicate Docker and Tailscale apt entries are removed; the login banner shows the deployed version.
-- `caddy reload` from the role failed with 403 when the admin API was enabled.
+- `caddy reload` from the role failed with 403 when the admin API was enabled, and reported a change even when the configuration was the same.
+
+### Upgrade Notes
+
+1. A site with `ui_managed: true` and `waf_mode` or `waf_extra_directives` now stops the deploy: remove those keys. Its first WAF overlay follows `waf_mode_default`.
+2. `make deploy-hardening TARGET=<host>` (apt entries, banner, firewall).
+3. `make deploy-edge BACKEND=caddy TARGET=<host>` (guards, headers, admin API).
+4. `make deploy-monitoring TARGET=<host>` (metrics are scraped on port `2021`).
+5. `make deploy-backups TARGET=<host>` (time limits, stale lock check).
 
 ## [9.10.4] - 2027-01-01
 
