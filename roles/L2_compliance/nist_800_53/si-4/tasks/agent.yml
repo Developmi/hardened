@@ -165,7 +165,8 @@
       - |
         import os, sys, yaml
         check_mode = sys.argv[1] == "1"
-        covered = {"/var/log/auth.log", "/var/log/syslog"}
+        caddy_log = sys.argv[2]
+        covered = {"/var/log/auth.log", "/var/log/syslog", caddy_log}
         keep_empty_comment = "# Managed by hardened: sources moved to /etc/crowdsec/acquis.d/syslog.yaml\n"
         targets = [
             ("/etc/crowdsec/acquis.yaml", True),
@@ -219,6 +220,7 @@
                     yaml.safe_dump_all(kept_docs, f, sort_keys=False, explicit_start=True)
         print("CHANGED" if changed else "UNCHANGED")
       - "{{ '1' if ansible_check_mode else '0' }}"
+      - "{{ crowdsec_caddy_access_log_path }}"
   register: _crowdsec_adopt_acquis
   check_mode: false
   changed_when: "'CHANGED' in _crowdsec_adopt_acquis.stdout_lines"

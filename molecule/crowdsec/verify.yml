@@ -141,7 +141,7 @@
                 docs = [d for d in yaml.safe_load_all(open("/etc/crowdsec/acquis.yaml", encoding="utf-8")) if d]
                 for d in docs:
                     for fn in d.get("filenames", []):
-                        if fn in ("/var/log/auth.log", "/var/log/syslog"):
+                        if fn in ("/var/log/auth.log", "/var/log/syslog", "/srv/app/ingress/caddy-data/logs/access.log"):
                             errors.append(f"acquis.yaml still reads {fn}")
             if not os.path.exists("/etc/crowdsec/acquis.d/setup.linux.yaml"):
                 errors.append("setup.linux.yaml was deleted instead of keeping /var/log/kern.log")
@@ -186,7 +186,7 @@
             if dups:
                 sys.stderr.write(f"duplicate acquisition sources: {dups}\n")
                 sys.exit(1)
-            for req in ("/var/log/auth.log", "/var/log/syslog"):
+            for req in ("/var/log/auth.log", "/var/log/syslog", "/srv/app/ingress/caddy-data/logs/access.log"):
                 if counts[req] != 1:
                     sys.stderr.write(f"expected {req} once, got {counts[req]}\n")
                     sys.exit(1)
@@ -225,6 +225,41 @@
             delta = auth_lines_read() - before
             if delta != 1:
                 sys.stderr.write(f"expected auth.log read delta=1, got {delta}\n")
+                sys.exit(1)
+      changed_when: false
+
+    - name: Verify a single Caddy access.log line is read exactly once by CrowdSec
+      when: "'crowdsec_upgrade' in group_names"
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, subprocess, sys, time
+            def caddy_lines_read():
+                out = subprocess.check_output(["cscli", "metrics", "-o", "json"], text=True)
+                data = json.loads(out) or {}
+                acq = data.get("acquisition") or {}
+                total = 0
+                for k, v in acq.items():
+                    if k.endswith("/srv/app/ingress/caddy-data/logs/access.log") or k == "/srv/app/ingress/caddy-data/logs/access.log":
+                        total += int((v or {}).get("reads", 0))
+                return total
+            before = caddy_lines_read()
+            line = json.dumps({"ts": time.time(), "request": {"remote_ip": "192.0.2.98", "method": "GET", "uri": "/healthz"}, "status": 200}) + "\n"
+            with open("/srv/app/ingress/caddy-data/logs/access.log", "a", encoding="utf-8") as f:
+                f.write(line)
+                f.flush()
+            delta = 0
+            for _ in range(15):
+                time.sleep(1)
+                delta = caddy_lines_read() - before
+                if delta >= 1:
+                    break
+            time.sleep(2)
+            delta = caddy_lines_read() - before
+            if delta != 1:
+                sys.stderr.write(f"expected caddy access.log read delta=1, got {delta}\n")
                 sys.exit(1)
       changed_when: false
 

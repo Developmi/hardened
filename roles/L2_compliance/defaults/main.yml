@@ -7,6 +7,7 @@ l2_security_enabled: true         # SSH hardening, fail2ban, nftables
 l2_user_hardening_enabled: true   # User account hardening
 l2_tailscale_enabled: true        # Tailscale client setup
 l2_crowdsec_enabled: false        # NIST 800-53 SI-4 - opt-in
+crowdsec_caddy_access_log_path: /srv/app/ingress/caddy-data/logs/access.log
 l2_compliance_enabled: false      # NIST 800-53 controls - opt-in
 l2_lynis_enabled: false           # Lynis compliance audit - opt-in (NIST AU-12)
 

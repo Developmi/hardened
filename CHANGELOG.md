@@ -8,6 +8,12 @@ status: active
 
 # Changelog
 
+## [9.10.4] - 2027-01-01
+
+### Fixed
+
+- CrowdSec: adopt the Caddy access log path (`crowdsec_caddy_access_log_path`, single source of truth shared with `caddy_acquis.yaml.j2`) when deduplicating legacy `acquis.yaml` and `acquis.d/setup.*.yaml` files so `/srv/app/ingress/caddy-data/logs/access.log` is acquired exactly once.
+
 ## [9.10.3] - 2027-01-01
 
 ### Fixed
