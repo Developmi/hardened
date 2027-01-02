@@ -5,13 +5,13 @@ description = "Ansible-driven hardening suite for Bare Metal infrastructure"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "ansible-core==2.21.1",
-    "ansible-lint==26.6.0",
+    "ansible-core==2.22.1",
+    "ansible-lint==26.11.1",
     "ansible-vault==4.1.0",
     "detect-secrets==1.5.0",
     "jinja2==3.1.6",
     "pre-commit==4.7.0",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
 ]
 
 [dependency-groups]
@@ -21,7 +21,7 @@ dev = [
     "zizmor==1.33.1",
 ]
 test = [
-    "molecule==26.6.0",
+    "molecule==26.12.0",
     "molecule-plugins[docker]==26.11.0",
     "pytest==9.2.0",
     "pytest-ansible==26.11.0",
