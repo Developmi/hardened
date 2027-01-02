@@ -323,6 +323,7 @@
     caddy_crowdsec_api_key: "molecule0000000000000000000000000001"  # pragma: allowlist secret
     caddy_alert_command: /usr/bin/logger -t edge-alert-test
     app_base_dir: /opt/edge-test
+    caddy_user_uid: 1337
     _crowdsec_relay_address: 127.0.0.2
     _crowdsec_relay_subnet: 127.0.0.0/8
     relay_url: "http://127.0.0.2:8089/v1/decisions?ip=127.0.0.1"
@@ -444,10 +445,12 @@
       changed_when: false
       failed_when: _relay_left.rc == 0
 
-    - name: Remove the edge bouncer so the scenario can be verified again
-      ansible.builtin.shell: |
-        set -o pipefail
-        cscli bouncers list -o raw | tail -n +2 | cut -d, -f1 | grep '^caddy-edge' | xargs -rn1 cscli bouncers delete
-      args:
-        executable: /bin/bash
-      changed_when: true
+    - name: List bouncers after turning it off
+      ansible.builtin.command: cscli bouncers list -o json  # noqa: command-instead-of-module
+      register: _left_bouncers
+      changed_when: false
+
+    - name: The edge bouncer and its key are gone from the local API
+      ansible.builtin.assert:
+        that:
+          - (_left_bouncers.stdout | from_json) | map(attribute='name') | select('match', 'caddy-edge') | list | length == 0

@@ -1,0 +1,35 @@
+---
+# Also used by playbooks/ops/nuke.yml.
+- name: CrowdSec | Find a relay from an earlier deploy
+  ansible.builtin.stat:
+    path: /etc/systemd/system/caddy-crowdsec-relay.socket
+  register: _caddy_crowdsec_old
+
+- name: CrowdSec | Stop the relay and the check
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: [caddy-crowdsec-check.timer, caddy-crowdsec-relay.socket, caddy-crowdsec-relay.service]
+  when: _caddy_crowdsec_old.stat.exists and not ansible_check_mode
+
+- name: CrowdSec | Delete the edge bouncer and its key from the local API
+  ansible.builtin.command: cscli bouncers delete caddy-edge  # noqa: command-instead-of-module
+  register: _caddy_bouncer_removed
+  changed_when: _caddy_bouncer_removed.rc == 0
+  failed_when: false
+  when: _caddy_crowdsec_old.stat.exists
+
+- name: CrowdSec | Remove the relay files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/caddy-crowdsec-relay.socket
+    - /etc/systemd/system/caddy-crowdsec-relay.service
+    - /etc/systemd/system/caddy-crowdsec-check.service
+    - /etc/systemd/system/caddy-crowdsec-check.timer
+    - /etc/systemd/system/caddy-crowdsec-alert.service
+    - /usr/local/sbin/caddy-crowdsec-check
+    - /etc/caddy-crowdsec
+    - "{{ app_base_dir }}/ingress/crowdsec-bouncer.key"

@@ -68,7 +68,7 @@
     order crowdsec first
     crowdsec {
         api_url {$CROWDSEC_LAPI_URL}
-        api_key {env.CROWDSEC_API_KEY}
+        api_key {file./etc/caddy/crowdsec-bouncer.key}
         enable_caddy_error
     }
 {% endif %}

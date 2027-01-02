@@ -1,5 +1,18 @@
 ---
 # The Caddyfile of a CrowdSec edge does not load without the module: refuse before anything is written.
+# The first deploy of a private image: `docker run` below pulls it with this session.
+- name: CrowdSec | Log in to the registry of the edge image
+  community.docker.docker_login:
+    registry_url: ghcr.io
+    username: "{{ github_username }}"
+    password: "{{ vault_github_token }}"
+    reauthorize: true
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: caddy_ghcr_login | default(false) | bool
+  tags: [l4-networking, ingress, crowdsec]
+
 - name: CrowdSec | List the modules of the edge image
   ansible.builtin.command:
     argv: [docker, run, --rm, --network, none, --entrypoint, caddy, "{{ caddy_image }}", list-modules]
@@ -16,4 +29,6 @@
     fail_msg: >-
       caddy_crowdsec_enabled is true but {{ caddy_image }} has no crowdsec module (or it cannot be run here).
       Use a caddy-waf image that includes it, or set caddy_crowdsec_enabled: false.
+  # A simulation pulls nothing, so a host without the image has nothing to list.
+  when: not (ansible_check_mode and _caddy_modules.rc != 0)
   tags: [l4-networking, ingress, crowdsec]

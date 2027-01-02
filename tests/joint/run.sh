@@ -42,9 +42,10 @@ site() { # site <name> <extra json>
 {
   printf '{"app_base_dir":"%s","caddy_image":"%s","caddy_ui_image":"%s",' "$WORK" "$IMAGE" "$UI_IMAGE"
   printf '"shared_network_name":"%s-public","caddy_admin_network_name":"%s-admin",' "$NAME" "$NAME"
-  printf '"caddy_admin_enabled":true,"caddy_ui_enabled":true,"caddy_ui_token":"%s",' "$TOKEN"
+  printf '"caddy_admin_enabled":true,"caddy_ui_enabled":true,"caddy_ui_token":"%s","caddy_ghcr_login":false,' "$TOKEN"
   printf '"caddy_user_uid":%s,"caddy_user_gid":%s,"caddy_acme_email":"ops@example.com",' "$(id -u)" "$(id -g)"
   printf '"caddy_crowdsec_enabled":%s,"caddy_client_ip_headers":["CF-Connecting-IP"],"waf_mode_default":"detection_only",' "$CROWDSEC"
+  printf '"caddy_crowdsec_api_key":"%s","caddy_crowdsec_lapi_url":"http://lapi:8080",' "$KEY"
   printf '"caddy_trusted_proxies":["172.16.0.0/12","192.168.0.0/16","10.0.0.0/8"],'
   printf '"ingress_security_profiles":{"waf":{"import_waf":true}},"ingress_services":['
   site chat '"ui_managed":true,"proxy_headers":{"websocket":true}'; printf ,
@@ -68,6 +69,8 @@ cat >"$WORK/render.yml" <<PB
     - ansible.builtin.file: {path: "$WORK/ingress/ui-managed", state: directory, mode: "0755"}
     - ansible.builtin.include_role: {name: $ROLE, tasks_from: caddyfile.yml}
     - ansible.builtin.include_role: {name: $ROLE, tasks_from: ui_managed.yml}
+    - ansible.builtin.include_role: {name: $ROLE, tasks_from: crowdsec_key.yml}
+      when: caddy_crowdsec_enabled
     # As in the role: a new Caddyfile recreates both containers, so neither keeps reading the old file.
     - ansible.builtin.stat: {path: "$WORK/ingress/Caddyfile"}
       register: _cf
@@ -100,7 +103,6 @@ else
 fi
 SH
 chmod 755 "$WORK" "$WORK/app.sh"
-[ "$CROWDSEC" = true ] && printf 'CROWDSEC_LAPI_URL=http://lapi:8080\nCROWDSEC_API_KEY=%s\n' "$KEY" >"$WORK/ingress/.caddy-crowdsec.env"
 
 # The only differences from a host: container names, ports on loopback and the certificate folder.
 cat >"$WORK/override.yml" <<YML
@@ -117,7 +119,9 @@ services:
     ports: !override ["127.0.0.1:0:8080"]
 YML
 
-docker network create "$NAME-public" >/dev/null && docker network create "$NAME-admin" >/dev/null || { echo "FAIL: network"; exit 1; }
+for net in "$NAME-public" "$NAME-admin"; do
+  docker network create "$net" >/dev/null || { echo "FAIL: network"; exit 1; }
+done
 docker run -d --name "$NAME-app" --network "$NAME-public" --network-alias app -v "$WORK/app.sh:/app.sh:ro" \
   --entrypoint nc "$IMAGE" -lk -p 8080 -e /app.sh >/dev/null || { echo "FAIL: backend"; exit 1; }
 if [ "$CROWDSEC" = true ]; then
@@ -151,9 +155,12 @@ check "an app on the data network cannot reach the admin API" is 000 "$(from "$N
 check "an app on the data network cannot reach the UI" is 000 "$(from "$NAME-public" http://caddy-waf-ui:8080/health)"
 check "the UI requires the token" is 401 "$(curl -s -o /dev/null -w '%{http_code}' "$UI/api/sites")"
 if [ "$CROWDSEC" = true ]; then
+  # shellcheck disable=SC2329 # run through check
   banned() { for _ in $(seq 20); do [ "$(code docs /app -H 'CF-Connecting-IP: 203.0.113.9')" = 403 ] && return 0; sleep 1; done; return 1; }
   check "a banned client is refused" banned
   check "a banned client is refused on a websocket" is 403 "$(ws chat -H 'CF-Connecting-IP: 203.0.113.9')"
+  check "the bouncer key is not in the container's environment" is 0 \
+    "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$NAME-caddy" | grep -c "$KEY")"
 fi
 
 # ── What caddy-waf-ui writes takes effect on the running edge ──

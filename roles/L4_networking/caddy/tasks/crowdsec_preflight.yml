@@ -1,0 +1,30 @@
+---
+# What would leave the edge unable to start is refused before anything is written.
+- name: CrowdSec | Assert the bouncer key is set
+  ansible.builtin.assert:
+    that:
+      - caddy_crowdsec_api_key is match('^[A-Za-z0-9+/=_-]{32,}$')
+    fail_msg: >-
+      caddy_crowdsec_enabled is true but vault_caddy_crowdsec_api_key is missing or too short.
+      Add it to inventory/group_vars/all/secrets.sops.yml (openssl rand -hex 32).
+    quiet: true
+
+- name: CrowdSec | Check the bouncer key against the local API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/v1/decisions?ip=127.0.0.1"
+    headers:
+      X-Api-Key: "{{ caddy_crowdsec_api_key }}"
+    status_code: [200, 403]
+  register: _caddy_bouncer_probe
+  check_mode: false
+  no_log: true
+  failed_when: false
+
+- name: CrowdSec | Assert the local API answers
+  ansible.builtin.assert:
+    that:
+      - _caddy_bouncer_probe.status | default(-1) in [200, 403]
+    fail_msg: >-
+      No CrowdSec local API on 127.0.0.1:{{ crowdsec_lapi_port }}. Run make deploy-hardening on this
+      host first, or set caddy_crowdsec_enabled: false.
+    quiet: true

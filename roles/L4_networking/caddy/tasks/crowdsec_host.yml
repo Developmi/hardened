@@ -10,34 +10,8 @@
 - name: CrowdSec | Wire the edge to the local API
   when: caddy_crowdsec_enabled | default(false) | bool
   block:
-    - name: CrowdSec | Assert the bouncer key is set
-      ansible.builtin.assert:
-        that:
-          - caddy_crowdsec_api_key is match('^[A-Za-z0-9+/=_-]{32,}$')
-        fail_msg: >-
-          caddy_crowdsec_enabled is true but vault_caddy_crowdsec_api_key is missing or too short.
-          Add it to inventory/group_vars/all/secrets.sops.yml (openssl rand -hex 32).
-        quiet: true
-
-    - name: CrowdSec | Check the bouncer key against the local API
-      ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/v1/decisions?ip=127.0.0.1"
-        headers:
-          X-Api-Key: "{{ caddy_crowdsec_api_key }}"
-        status_code: [200, 403]
-      register: _caddy_bouncer_probe
-      check_mode: false
-      no_log: true
-      failed_when: false
-
-    - name: CrowdSec | Assert the local API answers
-      ansible.builtin.assert:
-        that:
-          - _caddy_bouncer_probe.status | default(-1) in [200, 403]
-        fail_msg: >-
-          No CrowdSec local API on 127.0.0.1:{{ crowdsec_lapi_port }}. Run make deploy-hardening on this
-          host first, or set caddy_crowdsec_enabled: false.
-        quiet: true
+    - name: CrowdSec | Check the key and the local API
+      ansible.builtin.import_tasks: crowdsec_preflight.yml
 
     - name: CrowdSec | Register the edge bouncer
       when: _caddy_bouncer_probe.status == 403
@@ -110,7 +84,7 @@
             [Service]
             Type=oneshot
             TimeoutStartSec=30
-            ExecStart=/usr/local/sbin/caddy-crowdsec-check http://127.0.0.1:{{ crowdsec_lapi_port }} /etc/caddy-crowdsec/header
+            ExecStart=/usr/local/sbin/caddy-crowdsec-check http://127.0.0.1:{{ crowdsec_lapi_port }} /etc/caddy-crowdsec/header caddy-waf
             ExecStart=/usr/bin/systemctl --quiet is-active caddy-crowdsec-relay.socket
         - name: caddy-crowdsec-check.timer
           content: |
@@ -149,41 +123,9 @@
       loop: [caddy-crowdsec-relay.socket, caddy-crowdsec-check.timer]
       when: not ansible_check_mode
 
-    - name: CrowdSec | Write the edge environment file
-      ansible.builtin.copy:
-        dest: "{{ app_base_dir }}/ingress/.caddy-crowdsec.env"
-        content: |
-          CROWDSEC_LAPI_URL=http://{{ _crowdsec_relay_address }}:{{ caddy_crowdsec_relay_port }}
-          CROWDSEC_API_KEY={{ caddy_crowdsec_api_key }}
-        mode: "0600"
-      no_log: true
+    - name: CrowdSec | Write the key the edge reads
+      ansible.builtin.import_tasks: crowdsec_key.yml
 
 - name: CrowdSec | Remove the relay when the bouncer is off
+  ansible.builtin.include_tasks: crowdsec_remove.yml
   when: not (caddy_crowdsec_enabled | default(false) | bool)
-  block:
-    - name: CrowdSec | Find a relay from an earlier deploy
-      ansible.builtin.stat:
-        path: /etc/systemd/system/caddy-crowdsec-relay.socket
-      register: _caddy_crowdsec_old
-
-    - name: CrowdSec | Stop the relay and the check
-      ansible.builtin.systemd:
-        name: "{{ item }}"
-        state: stopped
-        enabled: false
-      loop: [caddy-crowdsec-check.timer, caddy-crowdsec-relay.socket, caddy-crowdsec-relay.service]
-      when: _caddy_crowdsec_old.stat.exists and not ansible_check_mode
-
-    - name: CrowdSec | Remove the relay files
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - /etc/systemd/system/caddy-crowdsec-relay.socket
-        - /etc/systemd/system/caddy-crowdsec-relay.service
-        - /etc/systemd/system/caddy-crowdsec-check.service
-        - /etc/systemd/system/caddy-crowdsec-check.timer
-        - /etc/systemd/system/caddy-crowdsec-alert.service
-        - /usr/local/sbin/caddy-crowdsec-check
-        - /etc/caddy-crowdsec
-        - "{{ app_base_dir }}/ingress/.caddy-crowdsec.env"

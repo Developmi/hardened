@@ -112,10 +112,11 @@ case "\$*" in
     exit 0
     ;;
   "bouncers list -o json")
+    now="\$(date -u +%Y-%m-%dT%H:%M:%S.000000000Z)"
     if [ -e "$WORK/state/bouncer_auth_fail" ]; then
-      echo '[{"name":"cs-firewall-bouncer-1700000000","revoked":false,"last_pull":"2020-01-01T00:00:00Z"}]'
+      # The edge's bouncer keeps pulling; it says nothing about the firewall bouncer.
+      echo "[{\"name\":\"cs-firewall-bouncer-1700000000\",\"revoked\":false,\"last_pull\":\"2020-01-01T00:00:00Z\"},{\"name\":\"caddy-edge\",\"revoked\":false,\"last_pull\":\"\$now\"}]"
     else
-      now="\$(date -u +%Y-%m-%dT%H:%M:%S.000000000Z)"
       echo "[{\"name\":\"cs-firewall-bouncer-1700000000\",\"revoked\":false,\"last_pull\":\"\$now\"}]"
     fi
     exit 0

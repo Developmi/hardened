@@ -127,6 +127,16 @@
       failed_when: false
       tags: [ingress, caddy]
 
+    - name: Ingress | Remove the CrowdSec relay, check and edge bouncer
+      ansible.builtin.include_role:
+        name: L4_networking/caddy
+        tasks_from: crowdsec_remove.yml
+        apply:
+          tags: [ingress, caddy]
+      vars:
+        app_base_dir: "{{ app_root }}"
+      tags: [ingress, caddy]
+
     - name: Ingress | Force-remove caddy-waf container
       community.docker.docker_container:
         name: caddy-waf

@@ -15,7 +15,7 @@ WORK="$(mktemp -d)"
 fail=0
 # shellcheck disable=SC2329 # run by the EXIT trap
 cleanup() {
-  docker rm -f -v "$NAME" "$NAME-app" "$NAME-lapi" >/dev/null 2>&1
+  docker rm -f -v "$NAME" "$NAME-app" "$NAME-lapi" "$NAME-cut" >/dev/null 2>&1
   docker network rm "$NAME" >/dev/null 2>&1
   rm -rf "$WORK"
 }
@@ -48,6 +48,21 @@ cat >"$WORK/render.yml" <<PB
     - ansible.builtin.template: {src: $ROLE/templates/Caddyfile.j2, dest: "$WORK/Caddyfile", mode: "0644"}
 PB
 render() { catalog "$1" >"$WORK/catalog.json"; pb "$WORK/render.yml" -e "@$WORK/catalog.json" >"$WORK/render.log" || { tail -20 "$WORK/render.log"; echo "FAIL: render"; exit 1; }; }
+
+# ── A first enable that cannot work is refused before anything is written ──
+check "the key and the local API are checked before the edge is touched" bash -c \
+  "awk '/file: crowdsec_preflight.yml/{seen=1} /include_tasks: certs.yml/{exit !seen}' '$ROLE/tasks/main.yml'"
+printf '%s\n' '- hosts: all' '  gather_facts: false' '  tasks:' "    - ansible.builtin.include_tasks: $ROLE/tasks/crowdsec_preflight.yml" >"$WORK/preflight.yml"
+out="$(pb "$WORK/preflight.yml" -e caddy_crowdsec_api_key=short -e crowdsec_lapi_port=1)"
+check "a short key is refused" grep -q 'missing or too short' <<<"$out"
+out="$(pb "$WORK/preflight.yml" -e "caddy_crowdsec_api_key=$KEY" -e crowdsec_lapi_port=1)"
+check "a host without a local API is refused" grep -q 'No CrowdSec local API' <<<"$out"
+check "the firewall also opens the relay to a custom Docker address pool" grep -q \
+  'ip saddr {{ docker_address_pool_base }} tcp dport {{ caddy_crowdsec_relay_port }} accept' \
+  "$ROOT/roles/L2_compliance/general/tasks/security/nftables_rules.yml"
+
+# ── Teardown ──
+check "nuke removes what the bouncer installs" grep -q 'tasks_from: crowdsec_remove.yml' "$ROOT/playbooks/ops/nuke.yml"
 
 # ── Off by default ──
 render false
@@ -106,7 +121,7 @@ done
 caddy_up() {
   docker rm -f "$NAME" >/dev/null 2>&1
   docker run -d --name "$NAME" --network "$NAME" -p 127.0.0.1:0:443 -e CROWDSEC_LAPI_URL=http://lapi:8080 \
-    -e "CROWDSEC_API_KEY=$KEY" -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$WORK/certs:/etc/caddy/certs:ro" \
+    -v "$WORK/key:/etc/caddy/crowdsec-bouncer.key:ro" -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$WORK/certs:/etc/caddy/certs:ro" \
     "$IMAGE" >/dev/null || { echo "FAIL: caddy"; exit 1; }
   PORT="$(docker port "$NAME" 443/tcp | head -1 | sed 's/.*://')"
   for _ in $(seq 30); do [ "$(code plain 192.0.2.1)" = 200 ] && return 0; sleep 1; done
@@ -119,8 +134,10 @@ code() { # code <site> <client ip> [curl args]
 }
 ws() { code live "$1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"; }
 # The list is pulled in the background: wait for it before judging.
+# shellcheck disable=SC2329 # run through check
 banned() { for _ in $(seq 20); do [ "$(code plain 203.0.113.9)" = 403 ] && return 0; sleep 1; done; return 1; }
 
+printf %s "$KEY" >"$WORK/key"; chmod 644 "$WORK/key"
 caddy_up
 check "a banned address is refused" banned
 check "a banned address is refused on a websocket upgrade" is 403 "$(ws 203.0.113.9)"
@@ -133,9 +150,14 @@ check "a refused request carries the security headers" grep -qi '^strict-transpo
 # ── The host check that alerts ──
 URL="http://$(docker port "$NAME-lapi" 8080/tcp | head -1)"
 printf 'X-Api-Key: %s\n' "$KEY" >"$WORK/header"; printf 'X-Api-Key: wrong\n' >"$WORK/bad-header"
-probe() { timeout 30 bash "$ROLE/files/caddy-crowdsec-check.sh" "$URL" "$1" >/dev/null 2>&1; }
+probe() { timeout 30 bash "$ROLE/files/caddy-crowdsec-check.sh" "$URL" "$@" >/dev/null 2>&1; }
 check "the check passes while the local API answers" probe "$WORK/header"
 check "the check fails when the key is refused" is 1 "$(probe "$WORK/bad-header"; echo $?)"
+check "the check passes from a connected edge container" probe "$WORK/header" "$NAME"
+# The host firewall can close the way from the container while the host itself still reaches the API.
+docker run -d --name "$NAME-cut" --network none -e CROWDSEC_LAPI_URL=http://lapi:8080 --entrypoint sleep "$IMAGE" 60 >/dev/null
+check "the check fails when the edge container cannot reach the API" is 1 "$(probe "$WORK/header" "$NAME-cut"; echo $?)"
+check "the check does not require an edge container" probe "$WORK/header" "$NAME-absent"
 
 docker stop "$NAME-lapi" >/dev/null
 check "the check fails while the local API is down" is 1 "$(probe "$WORK/header"; echo $?)"

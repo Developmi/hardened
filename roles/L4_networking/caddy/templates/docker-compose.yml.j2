@@ -36,6 +36,9 @@ services:
       # {{ caddy_user_uid }}:{{ caddy_user_gid }} so it can write overlays,
       # /backups and read the audit log (contract §5/§7).
       - {{ app_base_dir }}/ingress/ui-managed:/etc/caddy/ui-managed:ro
+{% if caddy_crowdsec_enabled | default(false) %}
+      - {{ app_base_dir }}/ingress/crowdsec-bouncer.key:/etc/caddy/crowdsec-bouncer.key:ro
+{% endif %}
 {% if caddy_git_waf_rules | default('') | length > 0 %}
       - {{ app_base_dir }}/ingress/waf-git/hardened-git.conf:/etc/caddy/owasp-crs/rules/hardened-git.conf:ro
 {% endif %}
@@ -57,11 +60,6 @@ services:
 {% endif %}
         reservations:
           memory: "512M"
-{% if caddy_crowdsec_enabled | default(false) %}
-    # CrowdSec local API address and bouncer key.
-    env_file:
-      - .caddy-crowdsec.env
-{% endif %}
     # CADDYFILE_SHA256 is a content fingerprint of the host Caddyfile. Bind
     # mounts are inode-sticky, so `recreate: auto` only reacts to config/env
     # changes, never to content-only edits. Changing this env var forces Compose
@@ -69,6 +67,11 @@ services:
     # bytes change (caddy fmt or template re-render).
     environment:
       CADDYFILE_SHA256: "{{ caddyfile_sha256 | default('') }}"
+{% if caddy_crowdsec_enabled | default(false) %}
+      CROWDSEC_LAPI_URL: "{{ caddy_crowdsec_lapi_url }}"
+      # A rotated key is a new file: this recreates the container so that it reads it.
+      CROWDSEC_KEY_SHA256: "{{ caddy_crowdsec_api_key | hash('sha256') }}"
+{% endif %}
 {% if caddy_git_waf_rules | default('') | length > 0 %}
       CADDY_GIT_RULES_SHA256: "{{ caddy_git_waf_rules | hash('sha256') }}"
 {% endif %}

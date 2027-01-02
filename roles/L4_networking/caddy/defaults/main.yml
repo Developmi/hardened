@@ -79,5 +79,8 @@ caddy_ghcr_login: true
 caddy_crowdsec_api_key: "{{ vault_caddy_crowdsec_api_key | default('') }}"
 # Addresses never refused, on top of the tailnet, crowdsec_trusted_cidrs and caddy_trusted_proxies.
 caddy_crowdsec_trusted_cidrs: []
+# Where the edge container finds the local API: the relay on the gateway of its private network.
+caddy_crowdsec_lapi_url: >-
+  http://{{ _caddy_admin_net.network.IPAM.Config[0].Gateway | default('') }}:{{ caddy_crowdsec_relay_port }}
 # What runs when the edge can no longer pull bans. It receives one message argument.
 caddy_alert_command: "{{ backup_alert_command | default('/usr/bin/logger -p user.err -t hardened-edge') }}"
