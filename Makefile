@@ -606,7 +606,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: check-stale-lock check-admin-api check-crowdsec-bouncer check-apt-duplicates check-ui-managed test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-stale-lock check-joint check-admin-api check-crowdsec-bouncer check-apt-duplicates check-ui-managed test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -710,6 +710,9 @@ check-crowdsec-bouncer: ## Self-test: optional CrowdSec bouncer in Caddy against
 
 check-admin-api: ## Self-test: only the control network reaches the Caddy admin API (needs docker)
 	@bash tests/admin-api/run.sh
+
+check-joint: ## Rendered edge + caddy-waf + caddy-waf-ui images [CADDY_UI_IMAGE=... CADDY_IMAGE=...] (needs docker)
+	@bash tests/joint/run.sh
 
 check-crowdsec-trusted: ## Self-test: the admin range is never banned by CrowdSec, held bans are purged, the range can be narrowed
 	@bash tests/crowdsec-trusted/run.sh
