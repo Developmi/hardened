@@ -116,7 +116,10 @@
     # --------------------------------------------------------------------------
     - name: "L4 verify | Probe Caddy admin API readiness from inside caddy-waf"
       ansible.builtin.shell:
-        cmd: docker exec caddy-waf curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:2019/config/
+        cmd: >-
+          docker exec caddy-waf curl -fsS -o /dev/null -w '%{http_code}'
+          {{ (caddy_admin_enabled | default(false) | bool)
+             | ternary('http://caddy-control:2019/config/', 'http://127.0.0.1:2019/config/') }}
       changed_when: false
       ignore_errors: true
       register: _admin_api

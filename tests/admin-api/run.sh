@@ -48,7 +48,9 @@ print(" ".join((nets.get(sys.argv[2]) or {}).get("aliases", []) if isinstance(ne
 read -ra CONTROL <<<"$(aliases caddy-admin-net)"
 
 chmod 755 "$WORK"
-docker network create "$NAME-public" >/dev/null && docker network create "$NAME-control" >/dev/null || { echo "FAIL: network"; exit 1; }
+for net in "$NAME-public" "$NAME-control"; do
+  docker network create "$net" >/dev/null || { echo "FAIL: network"; exit 1; }
+done
 docker create --name "$NAME" --network "$NAME-public" --network-alias caddy-waf -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" "$IMAGE" >/dev/null || { echo "FAIL: create"; exit 1; }
 ALIAS_ARGS=(--alias caddy-waf); for a in "${CONTROL[@]}"; do ALIAS_ARGS+=(--alias "$a"); done
 docker network connect "${ALIAS_ARGS[@]}" "$NAME-control" "$NAME" || { echo "FAIL: connect"; exit 1; }
@@ -67,6 +69,13 @@ check "an app on the public network cannot reach the admin API" is 000 "$(from "
 check "metrics stay scrapeable on the public network" is 200 "$(from "$NAME-public" http://caddy-waf:2021/metrics)"
 check "the metrics port serves nothing else" is 404 "$(from "$NAME-public" http://caddy-waf:2021/config/)"
 check "the role's reload still works" docker exec "$NAME" caddy reload --config /etc/caddy/Caddyfile
+reload() { docker exec "$NAME" sh -c "$(cat "$ROOT/roles/L4_networking/caddy/files/caddy-reload.sh")" 2>/dev/null; }
+check "a reload of the same config is reported unchanged" grep -qx unchanged <<<"$(reload)"
+printf '\n:9999 {\n\trespond 204\n}\n' >>"$WORK/Caddyfile"
+check "a reload of a changed config is not reported unchanged" test -z "$(reload)"
+URL=http://caddy-control:2019/config/
+check "the verify playbook probes the control address" grep -q "'$URL'" "$ROOT/playbooks/l4/verify-caddy.yml"
+check "the control address answers inside the container" docker exec "$NAME" curl -fsS -o /dev/null --max-time 3 "$URL"
 [ "$fail" -eq 0 ] || docker logs "$NAME" 2>&1 | grep '"error"' | tail -5 | cut -c1-300
 
 [ "$fail" -eq 0 ] && echo "admin-api: ok"
