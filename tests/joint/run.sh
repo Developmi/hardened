@@ -68,6 +68,10 @@ cat >"$WORK/render.yml" <<PB
     - ansible.builtin.file: {path: "$WORK/ingress/ui-managed", state: directory, mode: "0755"}
     - ansible.builtin.include_role: {name: $ROLE, tasks_from: caddyfile.yml}
     - ansible.builtin.include_role: {name: $ROLE, tasks_from: ui_managed.yml}
+    # As in the role: a new Caddyfile recreates both containers, so neither keeps reading the old file.
+    - ansible.builtin.stat: {path: "$WORK/ingress/Caddyfile"}
+      register: _cf
+    - ansible.builtin.set_fact: {caddyfile_sha256: "{{ _cf.stat.checksum }}"}
     - ansible.builtin.template: {src: $ROLE/templates/docker-compose.yml.j2, dest: "$WORK/ingress/docker-compose.yml", mode: "0644"}
     - ansible.builtin.template: {src: $ROLE/templates/caddy-ui.env.j2, dest: "$WORK/ingress/.caddy-ui.env", mode: "0600"}
 PB
@@ -174,6 +178,7 @@ out="$(render)" || { echo "$out" | tail -30; echo "FAIL: render after UI writes"
 check "a deploy after UI changes rewrites nothing" grep -q ' changed=0 ' <<<"$out"
 check "the role's reload accepts the UI's files" docker exec "$NAME-caddy" caddy reload --config /etc/caddy/Caddyfile
 check "the site still blocks after the reload" is 403 "$(code chat "$ATTACK")"
+[ "$CROWDSEC" = true ] && check "the ban list survives the UI's reloads" banned
 
 [ "$fail" -eq 0 ] && echo "joint: ok"
 exit "$fail"
