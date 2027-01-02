@@ -33,7 +33,7 @@ status: active
 ### Changed
 
 - Default edge image is caddy-waf `v3.11.0`, which adds the CrowdSec module (off until enabled). Redeploying the edge recreates the container.
-- Default caddy-waf-ui image is `v1.5.0`. Saved exclusions now reach the running WAF, IP rules match the visitor behind a proxy, and the audit log no longer stores request bodies.
+- Default caddy-waf-ui image is `v1.5.0`. Saved exclusions now reach the running WAF, IP rules it writes match the visitor behind a proxy, and the WAF files it writes keep request bodies out of the audit log.
 
 ### Upgrade Notes
 
@@ -42,7 +42,11 @@ status: active
 3. `make deploy-edge BACKEND=caddy TARGET=<host>` (guards, headers, admin API).
 4. `make deploy-monitoring TARGET=<host>` (metrics are scraped on port `2021`).
 5. `make deploy-backups TARGET=<host>` (time limits, stale lock check).
-6. Nodes with the UI: parameter exclusions saved by earlier versions never took effect and do from the next change of that site, so review them. Sessions end after 15 minutes idle. The first allowlist entry through the API needs `"confirm_allowlist": true`.
+6. Nodes that already ran the UI: files it wrote keep working as they were until that setting is saved again, and the deploy names them. Before redeploying, look at `/srv/app/ingress/ui-managed/`:
+   - `ip-rules-*.conf` with `remote_ip`: these match the proxy, not the visitor. On sites with `websocket` or `allowed_paths` they did not run until now, so an old allowlist (`not remote_ip`) behind a proxy would refuse everyone: remove it first. Then save the IP rules again.
+   - `waf-*.conf` with `SecAuditLogParts ABCDEFGHIJKZ`: request bodies still reach the audit log until the WAF mode of that site is saved again.
+   - `exclusions-*.conf`: review them all. Rules saved earlier that never reached the running WAF load when Caddy is recreated; parameter exclusions take effect after one exclusion of that site is added or removed.
+7. Sessions end after 15 minutes idle. The first allowlist entry through the API needs `"confirm_allowlist": true`.
 
 ## [9.10.4] - 2027-01-01
 

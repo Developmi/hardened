@@ -188,5 +188,14 @@ check "the role's reload accepts the UI's files" docker exec "$NAME-caddy" caddy
 check "the site still blocks after the reload" is 403 "$(code chat "$ATTACK")"
 [ "$CROWDSEC" = true ] && check "the ban list survives the UI's reloads" banned
 
+# ── Overlays written by caddy-waf-ui before 1.5.0 are pointed out, not touched ──
+legacy='abort @deny_legacy_remote_ip\n@deny_legacy_remote_ip {\n    not remote_ip 198.51.100.1/32\n}\n'
+printf '%b' "$legacy" >"$WORK/ingress/ui-managed/ip-rules-shop_test.conf"
+printf 'SecAuditLogParts ABCDEFGHIJKZ\n' >>"$WORK/ingress/ui-managed/waf-chat_test.conf"
+out="$(render)"
+check "a deploy names an overlay with an IP rule of an older UI" grep -q 'older caddy-waf-ui.*ip-rules-shop_test.conf' <<<"$out"
+check "and one that still logs request bodies" grep -q 'older caddy-waf-ui.*waf-chat_test.conf' <<<"$out"
+check "without rewriting it" grep -q 'not remote_ip' "$WORK/ingress/ui-managed/ip-rules-shop_test.conf"
+
 [ "$fail" -eq 0 ] && echo "joint: ok"
 exit "$fail"

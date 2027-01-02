@@ -73,3 +73,23 @@
     dest: "{{ app_base_dir }}/ingress/waf-git/hardened-git.conf"
     mode: "0644"
   when: caddy_git_waf_rules | length > 0
+
+# The UI rewrites a file only when that setting is saved again, so old ones stay in use after an upgrade.
+- name: D2 | Find overlays written by caddy-waf-ui before 1.5.0
+  ansible.builtin.find:
+    paths: "{{ app_base_dir }}/ingress/ui-managed"
+    patterns: "*.conf"
+    contains: '\s*((not )?remote_ip |SecAuditLogParts ABCDEFGHIJKZ).*'
+  register: _caddy_old_overlays
+  when: ingress_services | default([]) | selectattr('ui_managed', 'defined') | selectattr('ui_managed') | list | length > 0
+  tags: [l4-networking, caddy, d2]
+
+- name: D2 | Point out overlays of an older UI
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: written by an older caddy-waf-ui: {{ item.path }}. IP rules there match the proxy instead of
+      the visitor, or the audit log keeps request bodies. Save that setting again in the UI (see the 9.11.0 upgrade notes).
+  loop: "{{ _caddy_old_overlays.files | default([]) | sort(attribute='path') }}"
+  loop_control:
+    label: "{{ item.path }}"
+  tags: [l4-networking, caddy, d2]
