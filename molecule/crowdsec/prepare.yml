@@ -3,6 +3,7 @@
   hosts: all
   become: true
   gather_facts: true
+  tags: [always]
   vars:
     dir_mode_default: "0755"
     file_mode_default: "0644"

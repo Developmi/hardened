@@ -571,12 +571,28 @@
         that:
           - (docker_tasks | selectattr('name', 'defined') | selectattr('name', 'equalto', 'Install Docker Engine (Pinned version)') | list | first)['ansible.builtin.apt'].allow_change_held_packages | default(false)
 
-    # --tags tailscale must reach the role include, or a Tailscale-only run
-    # finishes green without installing anything.
-    - name: "THEN: The L2 role include is selectable with --tags tailscale"
+    # Selective --tags runs must reach the role include, or they finish green
+    # without running their sub-role.
+    - name: "THEN: The L2 role include is selectable with every sub-role tag"
       ansible.builtin.assert:
         that:
-          - "l2_play_text is search('(?s)include_role:\\\\s+name: L2_compliance\\\\s+apply:\\\\s+tags: \\\\[l2-compliance\\\\]\\\\s+(#[^\\\\n]*\\\\s+)*tags: \\\\[l2-compliance, tailscale\\\\]')"
+          - item in l2_include_tags
+      vars:
+        l2_include_task: >-
+          {{ (l2_play_text | from_yaml)[0].tasks[0].block
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'L2 | Apply compliance hardening role')
+             | first }}
+        l2_include_tags: "{{ l2_include_task['tags'] }}"
+      loop:
+        - l2-compliance
+        - security
+        - user_hardening
+        - tailscale
+        - crowdsec
+        - si-4
+        - compliance
+        - nist
 
     # The implicit "Gathering Facts" is skipped under --tags, which left
     # ansible_facts empty and broke the role's first fact lookup.

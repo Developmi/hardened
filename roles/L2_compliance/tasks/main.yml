@@ -21,7 +21,7 @@
 - name: "L2 | Include CrowdSec IPS (NIST SI-4)"
   ansible.builtin.include_tasks: "{{ role_path }}/nist_800_53/si-4/tasks/main.yml"
   when: l2_crowdsec_enabled | default(false)
-  tags: [l2-compliance, nist, si-4]
+  tags: [l2-compliance, nist, si-4, crowdsec]
 
 - name: "L2 | Include NIST 800-53 evidence collection"
   ansible.builtin.include_tasks: "{{ role_path }}/nist_800_53/tasks/main.yml"

@@ -65,9 +65,9 @@
             name: L2_compliance
             apply:
               tags: [l2-compliance]
-          # Without this tag `--tags tailscale` skipped the whole role and the run
-          # ended green without touching anything.
-          tags: [l2-compliance, tailscale]
+          # Without every sub-role tag here, selective runs such as `--tags crowdsec`
+          # skip the whole role and finish green without touching anything.
+          tags: [l2-compliance, security, user_hardening, tailscale, crowdsec, si-4, compliance, nist]
       rescue:
         - name: "L2 | Re-raise original failure"
           ansible.builtin.fail:  # yamllint disable-line rule:empty-values

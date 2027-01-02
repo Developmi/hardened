@@ -8,6 +8,18 @@ status: active
 
 # Changelog
 
+## [9.10.2] - 2027-01-01
+
+### Fixed
+
+- Selective `--tags` runs of `playbooks/l2/hardening.yml` (`crowdsec`, `si-4`, `security`, `user_hardening`, `compliance`, `nist`) no longer silently skip the `L2_compliance` role and exit green. Previously the `include_role` carried only `[l2-compliance, tailscale]`. `apply: tags: [l2-compliance]` is unchanged, so each tag still executes only its own tasks.
+- `roles/L2_compliance/tasks/main.yml` now includes the `crowdsec` tag on the CrowdSec (`si-4`) dispatch include.
+- `SI-4 | Refresh apt cache` in `roles/L2_compliance/nist_800_53/si-4/tasks/agent.yml` now carries `[crowdsec, l2-compliance, nist, si-4]`, so it is no longer skipped on selective runs.
+
+### Changed
+
+- `molecule/crowdsec` now imports and runs the real `playbooks/l2/hardening.yml` with `--tags crowdsec` (leaving `security`, `user_hardening`, and `tailscale` enabled at their defaults) and verifies both that CrowdSec moves from `8080` to `8088` and that no SSH, firewall, user, Tailscale, or ACL task runs.
+
 ## [9.10.1] - 2027-01-01
 
 ### Fixed

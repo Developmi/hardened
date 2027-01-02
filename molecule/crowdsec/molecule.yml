@@ -38,6 +38,21 @@ platforms:
       - NET_RAW
 provisioner:
   name: ansible
+  options:
+    tags: crowdsec
+  inventory:
+    group_vars:
+      all:
+        dir_mode_default: "0755"
+        file_mode_default: "0644"
+        admin_cidr: "100.64.0.0/10"
+        crowdsec_mode: enforcement
+        crowdsec_trusted_cidrs:
+          - "{{ admin_cidr }}"
+        crowdsec_ban_duration: 4h
+        crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
+        crowdsec_lapi_port: 8088
+        l2_crowdsec_enabled: true
   config_options:
     defaults:
       remote_tmp: /tmp/.ansible

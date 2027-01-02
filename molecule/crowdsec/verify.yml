@@ -3,10 +3,32 @@
   hosts: all
   become: true
   gather_facts: true
+  tags: [always]
   vars:
     crowdsec_lapi_port: 8088
     test_ip: "192.0.2.10"
   tasks:
+    - name: Verify unrelated L2 sub-roles did not run under --tags crowdsec
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, shutil, sys
+            errors = []
+            if shutil.which("tailscale"):
+                errors.append("tailscale binary appeared")
+            if os.path.exists("/etc/ssh/sshd_config.d/99-hardening.conf") or os.path.exists("/etc/ssh/sshd_config.d/hardening.conf"):
+                errors.append("ssh hardening drop-in appeared")
+            if os.path.exists("/etc/nftables.conf"):
+                errors.append("nftables.conf appeared")
+            if os.path.exists("/etc/fail2ban/jail.local"):
+                errors.append("fail2ban jail.local appeared")
+            if errors:
+                sys.stderr.write(", ".join(errors) + "\n")
+                sys.exit(1)
+      changed_when: false
+
     - name: Verify LAPI responds on port 8088
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ crowdsec_lapi_port }}/health"
