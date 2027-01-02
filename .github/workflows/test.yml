@@ -97,5 +97,5 @@ jobs:
       - name: Install Ansible collections
         run: uv run --locked ansible-galaxy collection install -r requirements.yml
 
-      - name: Websockets, IP rules and WAF on the pinned image
-        run: make check-ui-managed check-waf-privacy check-crowdsec-bouncer check-admin-api
+      - name: Websockets, IP rules, WAF and the UI on the pinned images
+        run: make check-ui-managed check-waf-privacy check-crowdsec-bouncer check-admin-api check-joint

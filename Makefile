@@ -711,7 +711,7 @@ check-crowdsec-bouncer: ## Self-test: optional CrowdSec bouncer in Caddy against
 check-admin-api: ## Self-test: only the control network reaches the Caddy admin API (needs docker)
 	@bash tests/admin-api/run.sh
 
-check-joint: ## Rendered edge + caddy-waf + caddy-waf-ui images [CADDY_UI_IMAGE=... CADDY_IMAGE=...] (needs docker)
+check-joint: ## Rendered edge + caddy-waf + caddy-waf-ui, pinned images [CADDY_UI_IMAGE=... CADDY_IMAGE=...] (needs docker)
 	@bash tests/joint/run.sh
 
 check-crowdsec-trusted: ## Self-test: the admin range is never banned by CrowdSec, held bans are purged, the range can be narrowed

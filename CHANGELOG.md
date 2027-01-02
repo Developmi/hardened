@@ -30,6 +30,10 @@ status: active
 - A second deploy and check mode report no change on the edge; duplicate Docker and Tailscale apt entries are removed; the login banner shows the deployed version.
 - `caddy reload` from the role failed with 403 when the admin API was enabled, and reported a change even when the configuration was the same.
 
+### Changed
+
+- Default caddy-waf-ui image is `v1.5.0`. Saved exclusions now reach the running WAF, IP rules match the visitor behind a proxy, and the audit log no longer stores request bodies.
+
 ### Upgrade Notes
 
 1. A site with `ui_managed: true` and `waf_mode` or `waf_extra_directives` now stops the deploy: remove those keys. Its first WAF overlay follows `waf_mode_default`.
@@ -37,6 +41,7 @@ status: active
 3. `make deploy-edge BACKEND=caddy TARGET=<host>` (guards, headers, admin API).
 4. `make deploy-monitoring TARGET=<host>` (metrics are scraped on port `2021`).
 5. `make deploy-backups TARGET=<host>` (time limits, stale lock check).
+6. Nodes with the UI: parameter exclusions saved by earlier versions never took effect and do from the next change of that site, so review them. Sessions end after 15 minutes idle. The first allowlist entry through the API needs `"confirm_allowlist": true`.
 
 ## [9.10.4] - 2027-01-01
 

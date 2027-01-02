@@ -18,13 +18,13 @@ caddy_image: "ghcr.io/developmi/caddy-waf:v3.10.0"
 # tasks/caddy.yml 'Verify Caddy image digest if specified').
 caddy_image_digest: "sha256:23ae701ff04ae23dc69939d4f549c8751ca35fc52a0b2f97915e994b6f1dbab2"
 
-# Caddy WAF UI sidecar image (SSOT: caddy-waf-ui repo releases; v1.4.9)
-caddy_ui_image: "ghcr.io/developmi/caddy-waf-ui:v1.4.9"
+# Caddy WAF UI sidecar image (SSOT: caddy-waf-ui repo releases; v1.5.0)
+caddy_ui_image: "ghcr.io/developmi/caddy-waf-ui:v1.5.0"
 
 # SHA256 digest (OCI index, multi-arch amd64+arm64) for supply chain verification.
 # Enforced as a verification gate by the L4 role (docker_image_info digest match,
 # tasks/caddy.yml 'Verify UI image digest if specified').
-caddy_ui_image_digest: "sha256:d22a6e73e5cbca0ee13e3e3f30f6dbe1862875bff06e656f25babbffa861dac3"
+caddy_ui_image_digest: "sha256:93f8c9dfb53f4952bd2569bd0ddac42a5891217aadbb6eb6ef2f84d31eaf75e0"
 
 # -----------------------------------------------------------------------------
 # GITHUB CONTAINER REGISTRY

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Joint test of the edge: the files the role renders, its compose file, the caddy-waf image and caddy-waf-ui.
-# Needs CADDY_UI_IMAGE. CADDY_IMAGE defaults to the pinned edge image; CrowdSec is tested when the image has
+# CADDY_IMAGE and CADDY_UI_IMAGE default to the pinned images; CrowdSec is tested when the edge image has
 # the module. Demo sites only, every container and network is removed on exit (KEEP=1 leaves them running).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROLE="$ROOT/roles/L4_networking/caddy"
-REF="$(awk -F'"' '/^caddy_image:/ {print $2}' "$ROOT/inventory/group_vars/all/images.yml" | sed 's/:v.*//')"
-DIGEST="$(awk -F'"' '/^caddy_image_digest:/ {print $2}' "$ROOT/inventory/group_vars/all/images.yml")"
-IMAGE="${CADDY_IMAGE:-$REF@$DIGEST}"
-UI_IMAGE="${CADDY_UI_IMAGE:-}"
-[ -n "$UI_IMAGE" ] || { echo "SKIP: set CADDY_UI_IMAGE to a caddy-waf-ui image"; exit 0; }
+# pinned <name>: the image group_vars pins, by digest.
+pinned() {
+  awk -F'"' -v n="$1" '$0 ~ "^"n":" {ref=$2; sub(/:v.*/, "", ref)} $0 ~ "^"n"_digest:" {print ref"@"$2}' "$ROOT/inventory/group_vars/all/images.yml"
+}
+IMAGE="${CADDY_IMAGE:-$(pinned caddy_image)}"
+UI_IMAGE="${CADDY_UI_IMAGE:-$(pinned caddy_ui_image)}"
 LAPI_IMAGE="crowdsecurity/crowdsec:v1.8.3"
 NAME="joint-$$"
 WORK="$(mktemp -d)"
