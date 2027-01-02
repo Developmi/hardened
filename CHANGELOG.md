@@ -1,12 +1,33 @@
 ---
 title: Changelog
-last_updated: 2026-11-05
+last_updated: 2027-01-02
 owner: TBD
 audience: all
 status: active
 ---
 
 # Changelog
+
+## [9.11.0] - 2027-01-02
+
+### Security
+
+- Sites with `websocket` or `allowed_paths` skipped `vpn_only`, the sensitive path block and UI IP rules, because Caddy runs `handle` before `abort` and `respond`. The order is now set globally. **Check your catalog for sites with those options and redeploy the edge.**
+- The admin API (UI enabled) listened on every interface, so any container on the shared network could replace the edge configuration. It now listens only on `caddy-admin-net` (alias `caddy-control`). Metrics moved to port `2021`.
+- A client could choose its own address for IP rules and rate limits by sending `X-Forwarded-For` through a proxy that appends to it. `trusted_proxies_strict` is now set.
+- Requests refused by the WAF, the rate limiter or a dead upstream now carry HSTS, `nosniff` and frame options.
+
+### Added
+
+- Optional CrowdSec bouncer inside Caddy (`caddy_crowdsec_enabled`, off by default), with its own key from SOPS, a relay to the local API on the private Docker network, a check timer that alerts when bans stop arriving, and trusted addresses that are never refused. Needs an edge image with the module.
+- Daily check that reports stale restic locks. It never removes one.
+- `ui_managed` sites: websocket upgrades and `waf_no_audit_paths` behave as on the other sites. `waf_mode` and `waf_extra_directives` are now refused on them instead of being silently ignored.
+
+### Fixed
+
+- Backup units have a time limit, alert when they hit it and leave no process or lock behind.
+- A second deploy and check mode report no change on the edge; duplicate Docker and Tailscale apt entries are removed; the login banner shows the deployed version.
+- `caddy reload` from the role failed with 403 when the admin API was enabled.
 
 ## [9.10.4] - 2027-01-01
 
