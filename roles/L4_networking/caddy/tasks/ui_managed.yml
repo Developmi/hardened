@@ -1,0 +1,75 @@
+---
+# ------------------------------------------------------------------------------
+# D2 | UI-MANAGED OVERLAY PLACEHOLDERS (caddy-waf-ui contract, D5)
+# ------------------------------------------------------------------------------
+# Specific import files are a HARD-FAIL for Caddy when missing, so every
+# ui_managed service needs its placeholder before first boot. Missing -> create;
+# present -> NEVER overwrite (UI owns the content after its first write).
+- name: D2 | Pre-create ip-rules placeholders for ui-managed services (empty, never overwrite)
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ app_base_dir }}/ingress/ui-managed/ip-rules-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
+    mode: "0644"
+    owner: "{{ _caddy_effective_uid | int }}"
+    group: "{{ _caddy_effective_gid | int }}"
+    force: false
+  loop: "{{ ingress_services | default([]) }}"
+  when: item.ui_managed | default(false)
+  tags: [l4-networking, caddy, d2]
+
+- name: D2 | Pre-create waf placeholders for ui-managed services (host default mode, never overwrite)
+  vars:
+    _mode: "{{ 'On' if waf_mode_default == 'enforcement' else 'DetectionOnly' }}"
+  ansible.builtin.copy:
+    content: |-
+      # caddy-waf-ui managed — do not edit manually
+      # domain: {{ item.domain }} | mode: {{ _mode }} | updated: {{ ansible_facts['date_time']['iso8601'] }}
+      coraza_waf {
+          directives `
+              Include /etc/caddy/coraza.conf
+              Include /etc/caddy/owasp-crs/crs-setup.conf
+              Include /etc/caddy/owasp-crs/rules/*.conf
+              SecRuleEngine {{ _mode }}
+              Include /etc/caddy/ui-managed/exclusions-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf
+              SecAuditEngine RelevantOnly
+              SecAuditLog /data/logs/coraza-audit.log
+              SecAuditLogFormat JSON
+              SecAuditLogParts ABDFHKZ
+          `
+      }
+    dest: "{{ app_base_dir }}/ingress/ui-managed/waf-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
+    mode: "0644"
+    owner: "{{ _caddy_effective_uid | int }}"
+    group: "{{ _caddy_effective_gid | int }}"
+    force: false
+  loop: "{{ ingress_services | default([]) }}"
+  when: item.ui_managed | default(false)
+  tags: [l4-networking, caddy, d2]
+
+- name: D2 | Pre-create exclusions placeholders for ui-managed services (empty, never overwrite)
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ app_base_dir }}/ingress/ui-managed/exclusions-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
+    mode: "0644"
+    owner: "{{ _caddy_effective_uid | int }}"
+    group: "{{ _caddy_effective_gid | int }}"
+    force: false
+  loop: "{{ ingress_services | default([]) }}"
+  when: item.ui_managed | default(false)
+  tags: [l4-networking, caddy, d2]
+
+# The UI owns each site's WAF block, so the versioned no-audit paths reach it through a rule file in the
+# folder every WAF block already includes. Only rendered while a managed site and such paths exist.
+- name: D2 | Create the folder of the versioned WAF rules
+  ansible.builtin.file:
+    path: "{{ app_base_dir }}/ingress/waf-git"
+    state: directory
+    mode: "0755"
+  when: caddy_git_waf_rules | length > 0
+
+- name: D2 | Render the versioned WAF rules for managed sites
+  ansible.builtin.copy:
+    content: "{{ caddy_git_waf_rules }}"
+    dest: "{{ app_base_dir }}/ingress/waf-git/hardened-git.conf"
+    mode: "0644"
+  when: caddy_git_waf_rules | length > 0

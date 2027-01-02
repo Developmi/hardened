@@ -58,6 +58,22 @@
     success_msg: "caddy_type is valid: {{ caddy_type }}."
   tags: [l4-networking]
 
+# The UI owns the WAF block of a managed site, so these two could only be ignored there.
+- name: Preflight | Assert managed sites declare nothing the UI overlay cannot carry
+  ansible.builtin.assert:
+    that:
+      - item.waf_extra_directives | default([]) | length == 0
+      - item.waf_mode is not defined
+    fail_msg: >-
+      ingress service '{{ item.domain }}' has ui_managed: true, so its WAF block belongs to caddy-waf-ui and
+      {% if item.waf_mode is defined %}waf_mode {% endif %}{% if item.waf_extra_directives | default([]) %}waf_extra_directives {% endif %}
+      in ingress.yml would be silently ignored. Set the mode and exclusions in the UI and remove them here, or
+      keep ui_managed: false so git stays in charge. (waf_no_audit_paths does apply to managed sites.)
+  loop: "{{ ingress_services | selectattr('ui_managed', 'defined') | selectattr('ui_managed') | list }}"
+  loop_control:
+    label: "{{ item.domain }}"
+  tags: [l4-networking]
+
 # rate_limit.exclude_paths: GET/HEAD requests to these paths skip the limit. Only a static prefix
 # ("/assets/*") or one exact file ("/favicon.ico") is accepted: an extension pattern ("*.js") would let an
 # attacker skip the limit on a dynamic route by appending the suffix.

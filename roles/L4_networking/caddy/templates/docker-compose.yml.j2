@@ -30,6 +30,9 @@ services:
       # {{ caddy_user_uid }}:{{ caddy_user_gid }} so it can write overlays,
       # /backups and read the audit log (contract §5/§7).
       - {{ app_base_dir }}/ingress/ui-managed:/etc/caddy/ui-managed:ro
+{% if caddy_git_waf_rules | default('') | length > 0 %}
+      - {{ app_base_dir }}/ingress/waf-git/hardened-git.conf:/etc/caddy/owasp-crs/rules/hardened-git.conf:ro
+{% endif %}
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
     user: "{{ caddy_user_uid }}:{{ caddy_user_gid }}"
@@ -55,6 +58,9 @@ services:
     # bytes change (caddy fmt or template re-render).
     environment:
       CADDYFILE_SHA256: "{{ caddyfile_sha256 | default('') }}"
+{% if caddy_git_waf_rules | default('') | length > 0 %}
+      CADDY_GIT_RULES_SHA256: "{{ caddy_git_waf_rules | hash('sha256') }}"
+{% endif %}
     healthcheck:
       test: ["CMD-SHELL", "pgrep caddy || exit 1"]
       interval: 30s

@@ -25,8 +25,8 @@
 # target_group examples: "muscle" | "<host>" | ["<host-a>", "<host-b>"]
 #
 # UI-MANAGED SITES (caddy-waf-ui contract, D2):
-#   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),
-#                           NEVER import waf nor route /waf* (double coraza_waf breaks reload).
+#   svc.ui_managed: true  → per-slug overlay imports: ip-rules at site level, the waf overlay
+#                           in place of the waf snippet (never both: double coraza_waf breaks reload).
 #   svc.ui_managed: false → current behavior (import waf + route /waf* per waf_mode).
 #   Slug = DomainSlug contract: lowercase; '.'→'_'; '*'→'wildcard'; '?'→'qmark'; '-'→'_'.
 #   The role pre-creates placeholders /etc/caddy/ui-managed/{ip-rules,waf,exclusions}-{slug}.conf
@@ -64,6 +64,10 @@
     email {{ caddy_acme_email | default('') }}
     order coraza_waf first
     order rate_limit before basicauth
+    # Refusals (vpn_only, IP rules, sensitive paths) must run before any handle block: Caddy's default
+    # order puts handle first, which would skip them on sites with websocket or allowed_paths.
+    order abort before handle
+    order respond before handle
 
     # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
     metrics
@@ -323,6 +327,8 @@ transport http {
 {% endif %}
 {{ svc.domain }} {
     {% set _profile = ingress_security_profiles[svc.security_profile] %}
+{# The one WAF line of the site: the UI's overlay on a managed site, the role's snippet otherwise. #}
+{% set _waf_import = '/etc/caddy/ui-managed/waf-' ~ _slug ~ '.conf' if _ui_managed else (_waf_snippet if _profile.import_waf | default(false) else '') %}
     {% if _profile.import_vpn_only | default(false) %}
     import vpn_only
     {% endif %}
@@ -420,8 +426,8 @@ transport http {
         request_body {
             max_size {{ _bg.large.max_size | default(_bg.max_size) }}
         }
-        {% if not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
+        {% if _waf_import %}
+        import {{ _waf_import }}
         {% endif %}
     }
     {% endset %}
@@ -431,10 +437,9 @@ transport http {
     {% endif %}
 
     {% if _ui_managed %}
-    # D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
-    # blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+    # D2 | UI-managed site: IP rules for every request, websockets included. The WAF overlay is
+    # imported below, where unmanaged sites import their WAF. Files owned by caddy-waf-ui after first write.
     import /etc/caddy/ui-managed/ip-rules-{{ _slug }}.conf
-    import /etc/caddy/ui-managed/waf-{{ _slug }}.conf
     {% endif %}
 
     {% if _wrap %}
@@ -457,8 +462,8 @@ transport http {
     handle @allowed_paths {
         {% if svc.body_guard is defined %}
 {{ _guard | indent(4) }}
-        {% elif not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
+        {% elif _waf_import %}
+        import {{ _waf_import }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {
 {{ rp_inner(ph) | indent(12, true) }}
@@ -471,8 +476,8 @@ transport http {
     handle {
         {% if svc.body_guard is defined %}
 {{ _guard | indent(4) }}
-        {% elif not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
+        {% elif _waf_import %}
+        import {{ _waf_import }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {
 {{ rp_inner(ph) | indent(12, true) }}
@@ -480,8 +485,8 @@ transport http {
     }
     {% endif %}
     {% else %}
-    {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
-    import {{ _waf_snippet }}
+    {% if _waf_import and svc.body_guard is not defined %}
+    import {{ _waf_import }}
     {% endif %}
     reverse_proxy {{ svc.upstream }} {
 {{ rp_inner(ph) | indent(8, true) }}
