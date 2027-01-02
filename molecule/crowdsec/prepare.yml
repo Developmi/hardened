@@ -124,6 +124,20 @@
           no_log: true
           diff: false
 
+        - name: Ensure caddy access log directory and file exist (upgrade prepare)
+          ansible.builtin.file:
+            path: /srv/app/ingress/caddy-data/logs
+            state: directory
+            mode: "0755"
+
+        - name: Touch caddy access log file (upgrade prepare)
+          ansible.builtin.file:
+            path: /srv/app/ingress/caddy-data/logs/access.log
+            state: touch
+            mode: "0640"
+            modification_time: preserve
+            access_time: preserve
+
         - name: Write legacy acquis.yaml (upgrade prepare)
           ansible.builtin.copy:
             dest: /etc/crowdsec/acquis.yaml
@@ -134,6 +148,11 @@
                 - /var/log/syslog
               labels:
                 type: syslog
+              ---
+              filenames:
+                - /srv/app/ingress/caddy-data/logs/access.log
+              labels:
+                type: caddy
             mode: "0640"
 
         - name: Ensure acquis.d directory exists (upgrade prepare)
