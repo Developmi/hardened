@@ -64,6 +64,16 @@ check "the firewall also opens the relay to a custom Docker address pool" grep -
 # ── Teardown ──
 check "nuke removes what the bouncer installs" grep -q 'tasks_from: crowdsec_remove.yml' "$ROOT/playbooks/ops/nuke.yml"
 
+# The teardown task as nuke.yml writes it, with its `app_root`; check mode, so nothing is removed.
+"$ROOT/tools/bin/uv" run --locked --project "$ROOT" python -I - "$ROOT/playbooks/ops/nuke.yml" "$WORK/nuke.yml" <<'PY'
+import json, sys, yaml
+play = next(p for p in yaml.safe_load(open(sys.argv[1])) if "tasks" in p)
+task = next(t for t in play["tasks"] if t.get("ansible.builtin.include_role", {}).get("tasks_from") == "crowdsec_remove.yml")
+json.dump([{"hosts": "all", "gather_facts": False, "vars": {"app_root": play["vars"]["app_root"]}, "tasks": [task]}], open(sys.argv[2], "w"))
+PY
+out="$(pb "$WORK/nuke.yml" --check)"
+check "the nuke teardown of the bouncer runs" test $? -eq 0
+
 # ── Off by default ──
 render false
 check "off: the Caddyfile never mentions crowdsec" test "$(grep -ciE '^ *(order )?crowdsec|crowdsec_untrusted' "$WORK/Caddyfile")" = 0

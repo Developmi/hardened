@@ -32,4 +32,4 @@
     - /etc/systemd/system/caddy-crowdsec-alert.service
     - /usr/local/sbin/caddy-crowdsec-check
     - /etc/caddy-crowdsec
-    - "{{ app_base_dir }}/ingress/crowdsec-bouncer.key"
+    - "{{ app_base_dir | default('/srv/app') }}/ingress/crowdsec-bouncer.key"

@@ -133,8 +133,6 @@
         tasks_from: crowdsec_remove.yml
         apply:
           tags: [ingress, caddy]
-      vars:
-        app_base_dir: "{{ app_root }}"
       tags: [ingress, caddy]
 
     - name: Ingress | Force-remove caddy-waf container
