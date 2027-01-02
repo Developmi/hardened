@@ -8,12 +8,14 @@ SCRIPT="$ROOT/roles/L6_runtime/backup/files/restic-stale-lock-check.sh"
 WORK="$(mktemp -d)"
 CID=
 PID=
+# shellcheck disable=SC2329 # run by the EXIT trap
 cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null; [ -n "$CID" ] && docker rm -f "$CID" >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 fail=0
 check() { local d="$1"; shift; if "$@"; then echo "ok: $d"; else echo "FAIL: $d"; fail=1; fi; }
 
-CID="$(timeout 200 docker create "$IMAGE")" && docker cp "$CID:/usr/bin/restic" "$WORK/restic" >/dev/null || { echo "FAIL: cannot get restic"; exit 1; }
+CID="$(timeout 200 docker create "$IMAGE")"
+docker cp "$CID:/usr/bin/restic" "$WORK/restic" >/dev/null || { echo "FAIL: cannot get restic"; exit 1; }
 export PATH="$WORK:$PATH" RESTIC_PASSWORD=test RESTIC_CACHE_DIR="$WORK/cache" RESTIC_ENV_FILE="$WORK/env"
 export STACK_PATHS_CONF="$WORK/no-stack"
 : >"$WORK/env"
