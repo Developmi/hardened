@@ -353,6 +353,8 @@
           # restore so the failure path can be proven (VERIFY-001/004).
           log_dir="{{ shim_dir }}"
           printf 'restic %s\n' "$*" >> "$log_dir/restic.log"
+          # A hung repository (hung-run test): everything but a database dump never returns.
+          if [ -f "$log_dir/hang" ] && [[ "$*" != *"db,postgresql,quiesce-app"* ]]; then sleep 611; fi
           cat >/dev/null 2>&1 || true
           # Like restic, `--stdin-from-command -- docker ...` runs the command and fails when it fails
           # (a volume tar that aborts must fail the run). Other commands are only recorded.
@@ -2299,3 +2301,59 @@
         that:
           - stale_units.results | map(attribute='stat.exists') | min
         fail_msg: "restic-backup-stale service/timer templates are missing"
+
+    - name: "GIVEN: The stale lock report timer"
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, restic-stale-lock.timer]
+      changed_when: false
+
+    - name: "WHEN/THEN: The stale lock report runs against a repository without locks"
+      ansible.builtin.shell: |
+        PATH={{ shim_dir }}:$PATH /usr/local/bin/restic-stale-lock-check.sh "local:repo"
+      changed_when: false
+
+    # ---------------------------------------------------------------------------
+    # A hung run ends as failed, alerts, and leaves no process, lock or paused container.
+    # ---------------------------------------------------------------------------
+    - name: "GIVEN: Read the limits of the deployed backup units"
+      ansible.builtin.command:
+        argv: [systemctl, show, --property=TimeoutStartUSec, --property=OnFailure, "{{ item }}"]
+      loop:
+        - backup-engine-quiesce-app.service
+        - backup-tier1.service
+        - restic-check.service
+        - restic-prune.service
+      register: unit_limits
+      changed_when: false
+
+    - name: "THEN: Every backup unit has the time limit and an alert"
+      ansible.builtin.assert:
+        that:
+          - "'TimeoutStartUSec=6h' in item.stdout"
+          - "'OnFailure=backup-engine-failed@' in item.stdout"
+        fail_msg: "{{ item.item }}: {{ item.stdout }}"
+      loop: "{{ unit_limits.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    # Units this scenario does not install are checked at their source.
+    - name: "THEN: The other backup units declare the limit and the alert"
+      ansible.builtin.assert:
+        that:
+          - "'TimeoutStartSec={% raw %}{{ backup_run_timeout_seconds{% endraw %}' in _unit"
+          - "'OnFailure=backup-engine-failed@%n.service' in _unit"
+      vars:
+        _unit: "{{ lookup('ansible.builtin.file', role_templates_dir ~ '/' ~ item) }}"
+      loop:
+        - restic-backup-all.service.j2
+        - restore-verify.service.j2
+        - backup-daily-summary.service.j2
+
+    - name: "WHEN/THEN: Hang each kind of run with a short limit"
+      ansible.builtin.include_tasks: tasks/hung-run.yml
+      loop:
+        - backup-engine-quiesce-app
+        - backup-tier1
+        - restic-prune
+      loop_control:
+        loop_var: hung_unit

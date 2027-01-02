@@ -1,12 +1,52 @@
 ---
 title: Changelog
-last_updated: 2026-11-05
+last_updated: 2027-01-02
 owner: TBD
 audience: all
 status: active
 ---
 
 # Changelog
+
+## [9.11.0] - 2027-01-02
+
+### Security
+
+- On sites with `proxy_headers.websocket`, any request carrying `Connection: Upgrade` and `Upgrade: websocket`, a POST included, skipped the WAF. The bypass is removed: Coraza handles upgrades, so the handshake is inspected like any request. The `websocket` key no longer changes the render.
+- Sites with `websocket` or `allowed_paths` skipped `vpn_only`, the sensitive path block and UI IP rules, because Caddy runs `handle` before `abort` and `respond`. The order is now set globally. **Check your catalog for sites with those options and redeploy the edge.**
+- The admin API (UI enabled) listened on every interface, so any container on the shared network could replace the edge configuration. It now listens only on `caddy-admin-net` (alias `caddy-control`). Metrics moved to port `2021`.
+- A client could choose its own address for IP rules and rate limits by sending `X-Forwarded-For` through a proxy that appends to it. `trusted_proxies_strict` is now set.
+- Requests refused by the WAF, the rate limiter or a dead upstream now carry HSTS, `nosniff` and frame options.
+
+### Added
+
+- Optional CrowdSec bouncer inside Caddy (`caddy_crowdsec_enabled`, off by default), with its own key from SOPS, a relay to the local API on the private Docker network, a check timer that alerts when bans stop arriving, and trusted addresses that are never refused. The default edge image carries the module.
+- Daily check that reports stale restic locks. It never removes one.
+- `ui_managed` sites: websocket upgrades and `waf_no_audit_paths` behave as on the other sites. `waf_mode` and `waf_extra_directives` are now refused on them instead of being silently ignored.
+
+### Fixed
+
+- Backup units have a time limit, alert when they hit it and leave no process or lock behind.
+- A second deploy and check mode report no change on the edge; duplicate Docker and Tailscale apt entries are removed; the login banner shows the deployed version.
+- `caddy reload` from the role failed with 403 when the admin API was enabled, and reported a change even when the configuration was the same.
+
+### Changed
+
+- Default edge image is caddy-waf `v3.11.0`, which adds the CrowdSec module (off until enabled). Redeploying the edge recreates the container.
+- Default caddy-waf-ui image is `v1.5.0`. Saved exclusions now reach the running WAF, IP rules it writes match the visitor behind a proxy, and the WAF files it writes keep request bodies out of the audit log.
+
+### Upgrade Notes
+
+1. A site with `ui_managed: true` and `waf_mode` or `waf_extra_directives` now stops the deploy: remove those keys. Its first WAF overlay follows `waf_mode_default`.
+2. `make deploy-hardening TARGET=<host>` (apt entries, banner, firewall).
+3. `make deploy-edge BACKEND=caddy TARGET=<host>` (guards, headers, admin API).
+4. `make deploy-monitoring TARGET=<host>` (metrics are scraped on port `2021`).
+5. `make deploy-backups TARGET=<host>` (time limits, stale lock check).
+6. Nodes that already ran the UI: files it wrote keep working as they were until that setting is saved again, and the deploy names them. Before redeploying, look at `/srv/app/ingress/ui-managed/`:
+   - `ip-rules-*.conf` with `remote_ip`: these match the proxy, not the visitor. On sites with `websocket` or `allowed_paths` they did not run until now, so an old allowlist (`not remote_ip`) behind a proxy would refuse everyone: remove it first. Then save the IP rules again.
+   - `waf-*.conf` with `SecAuditLogParts ABCDEFGHIJKZ`: request bodies still reach the audit log until the WAF mode of that site is saved again.
+   - `exclusions-*.conf`: review them all. Rules saved earlier that never reached the running WAF load when Caddy is recreated; parameter exclusions take effect after one exclusion of that site is added or removed.
+7. Sessions end after 15 minutes idle. The first allowlist entry through the API needs `"confirm_allowlist": true`.
 
 ## [9.10.4] - 2027-01-01
 

@@ -48,7 +48,7 @@ case "$1" in
         [ -n "${STUB_PGVECTOR:-}" ] && printf 'vecdb pgvector/pgvector:pg17\n'
         [ -n "${STUB_MONGO:-}" ] && printf 'docs mongo:7\n'
         exit 0 ;;
-    pause|unpause) echo "$1" >>"$STUB_REPO/pause-log"; exit 0 ;;
+    pause|unpause) echo "$1" >>"$STUB_REPO/pause-log"; [ "$1" = pause ] && [ -n "${STUB_PAUSE_FAIL:-}" ] && exit 1; [ "$1" = pause ] && [ -n "${STUB_PAUSE_KILL:-}" ] && { kill -TERM "$PPID"; exit 143; }; exit 0 ;;
     run)
         # The tar container: root cannot read a file only its owner may read unless DAC_READ_SEARCH is added.
         [ -n "${STUB_TAR_FAIL:-}" ] && { echo "tar: boom" >&2; exit 1; }
@@ -65,6 +65,7 @@ case "$1" in
                 # Runs the client picker the engine sends (`sh -c`) against a container that has only
                 # the binaries of $STUB_CLIENT: MariaDB 11 has `mariadb-dump`, MySQL has `mysqldump`.
                 while [ "$1" != sh ]; do shift; done
+                [[ "$3" == *"exec timeout"* ]] && shift 4  # the in-container time limit wrapper
                 exec env PATH="$STUB_CLIENTS/${STUB_CLIENT:-none}" /bin/sh "${@:2}" ;;
             *python3*) while [ "$1" != python3 ]; do shift; done; shift; exec python3 "$@" ;;
             *printenv*) echo "${STUB_PG_USER:-appuser}"; exit 0 ;;
@@ -251,6 +252,15 @@ vrun "a failing quiesced tar fails the run" fail 1 STUB_MOUNTS="$MOUNTS" STUB_TA
 [ ! -e "$WORK/repo/snapshot" ] || { echo "FAIL - a failed quiesced tar was kept as a snapshot"; fail=1; }
 [ "$(grep -c . "$WORK/repo/pause-log" 2>/dev/null)" = 2 ] && [ "$(tail -1 "$WORK/repo/pause-log")" = unpause ] \
     || { echo "FAIL - a failed quiesced tar did not leave the container unpaused"; fail=1; }
+# A refused pause (already paused by someone else) leaves the container alone; an interrupted one may
+# still have paused it.
+vrun "a refused pause fails the run" fail 0 STUB_MOUNTS="$MOUNTS" STUB_PAUSE_FAIL=1
+[ "$(grep -cx unpause "$WORK/repo/pause-log")" = 0 ] || { echo "FAIL - a refused pause was followed by an unpause"; fail=1; }
+vrun "an interrupted pause fails the run" fail 0 STUB_MOUNTS="$MOUNTS" STUB_PAUSE_KILL=1
+[ "$(tail -1 "$WORK/repo/pause-log")" = unpause ] || { echo "FAIL - an interrupted pause was not followed by an unpause"; fail=1; }
+# Stopping a unit waits for the unpause instead of killing the runner after the default 90 seconds.
+grep -qx 'TimeoutStopSec=600' "$ROOT/roles/L6_runtime/backup/templates/backup-engine.service.j2" \
+    || { echo "FAIL - the engine unit has no stop timeout"; fail=1; }
 
 # The deploy-time inspect uses the same --format: one entry per line and a closed {{range}}.
 RESOLVE="$ROOT/roles/L6_runtime/backup/tasks/resolve.yml"
@@ -301,6 +311,12 @@ gunzip -c "$WORK/repo/snapshot" 2>/dev/null | grep -q -- '-u backup appdb' || { 
 engine unknown '{"method": "oracle", "db_type": "postgres", "db_container": "testdb", "db_name": "appdb"}'
 ENGINE=unknown run "an engine the runner cannot dump fails the run" fail
 grep -q 'NOT backed up' "$WORK/out" || { echo "FAIL - the unsupported engine was not reported"; fail=1; }
+
+# Stopping the unit cannot stop a process inside a container, so every dump carries its own limit there.
+grep -q 'exec timeout 21600 "$@"' "$WORK/engine.sh" || { echo "FAIL - database dumps have no limit inside the container"; fail=1; }
+
+grep -q 'exec timeout {{ backup_run_timeout_seconds | default(21600) }} pg_dumpall' "$ROOT/roles/L6_runtime/backup/templates/backup-tier1.sh.j2" \
+    || { echo "FAIL - the Tier1 dump has no limit inside the container"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo ok
 exit "$fail"

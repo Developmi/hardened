@@ -25,8 +25,8 @@
 # target_group examples: "muscle" | "<host>" | ["<host-a>", "<host-b>"]
 #
 # UI-MANAGED SITES (caddy-waf-ui contract, D2):
-#   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),
-#                           NEVER import waf nor route /waf* (double coraza_waf breaks reload).
+#   svc.ui_managed: true  → per-slug overlay imports: ip-rules at site level, the waf overlay
+#                           in place of the waf snippet (never both: double coraza_waf breaks reload).
 #   svc.ui_managed: false → current behavior (import waf + route /waf* per waf_mode).
 #   Slug = DomainSlug contract: lowercase; '.'→'_'; '*'→'wildcard'; '?'→'qmark'; '-'→'_'.
 #   The role pre-creates placeholders /etc/caddy/ui-managed/{ip-rules,waf,exclusions}-{slug}.conf
@@ -37,28 +37,27 @@
 #   waf_mode_default - fallback for services without explicit waf_mode
 #   svc.waf_mode     - per-service override (enforcement | detection_only)
 #
-# WEBSOCKET: when proxy_headers.websocket=true, a @ws matcher bypasses Coraza
-# (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
+# WEBSOCKET: upgrades need nothing special. The handshake passes the same guards and WAF as any request
+# (a header match that skipped them let any request through); frames after it are not inspected.
 {
-# M1 (caddy-waf-ui contract) | Admin API on the container network only:
-#   - binds 0.0.0.0:2019 INSIDE the container so the UI (caddy-waf:2019)
-#     and VictoriaMetrics scraping can reach it over the internal network;
-#   - NEVER published to the host (compose publishes only 80/443);
-#   - origins allow-list permits headerless machine clients (the UI's Go HTTP
-#     client sends no Origin/Referer headers) while rejecting cross-origin
-#     browser requests; enforce_origin is intentionally NOT used because
-#     Caddy v2.11.4 rejects headerless requests under enforce_origin, which
-#     would break UI hot-reload (POST /load always 403s);
-#   - the Host/DNS-rebinding check is DISABLED on the wildcard 0.0.0.0:2019
-#     binding (Caddy enforceHost = !isWildcardInterface()); residual browser
-#     protection comes from Sec-Fetch-Mode triggering the origin check;
+# M1 (caddy-waf-ui contract) | The admin API can replace the whole config, so it listens only on the
+# control network: caddy-control is an alias the compose file gives this container there. Apps on the
+# data network cannot connect. The UI reaches it as caddy-waf:2019, the role's reload as caddy-control.
+#   - never published to the host (compose publishes only 80/443);
+#   - the origins list permits headerless machine clients (the UI sends no Origin header) and rejects
+#     cross-origin browser requests; enforce_origin is not used because Caddy rejects headerless
+#     requests under it, which would break UI reloads;
 #   - mTLS (identity + client certs) is the contract §6 target state.
-admin 0.0.0.0:2019 {
-origins http://caddy-waf:2019 http://localhost:2019
+admin caddy-control:2019 {
+origins http://caddy-waf:2019 http://caddy-control:2019
 }
 email user@example.com
 order coraza_waf first
 order rate_limit before basicauth
+# Refusals (vpn_only, IP rules, sensitive paths) must run before any handle block: Caddy's default
+# order puts handle first, which would skip them on sites with allowed_paths.
+order abort before handle
+order respond before handle
 # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
 metrics
 # AU-12 (D6) | Runtime/global log → FILE (Caddy internal events, NOT access logs).
@@ -75,6 +74,8 @@ format json
 # Cloudflare real IP restoration (trusted_proxies)
 servers {
 trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+# Read forwarded addresses right to left: the leftmost entry is whatever the client wrote.
+trusted_proxies_strict
 }
 }
 # SC-8 | HTTP → HTTPS redirect
@@ -86,6 +87,15 @@ redir https://{host}{uri} permanent
 # Health check (Docker) — no access log (probe noise)
 :2020 {
 respond "OK" 200
+}
+# Metrics for VictoriaMetrics on their own port, so that scraping needs no access to the admin API.
+:2021 {
+handle /metrics {
+metrics
+}
+handle {
+respond 404
+}
 }
 # ── WAF snippets (Coraza + OWASP CRS) ──────────────────────────────────
 # Global service protection with Coraza WAF & OWASP CRS.
@@ -188,7 +198,7 @@ abort @denied_vpn
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:
 #       standard: false                  # forward Host + X-Real-IP to backend
-#       websocket: false                 # bypass Coraza for WS upgrades
+#       websocket: false                 # accepted, no longer changes the render
 #     x_frame_options: DENY
 #     referrer_policy: strict-origin-when-cross-origin
 #     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
@@ -222,6 +232,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 api.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -236,8 +256,8 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
-# blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+# D2 | UI-managed site: IP rules for every request, websockets included. The WAF overlay is
+# imported below, where unmanaged sites import their WAF. Files owned by caddy-waf-ui after first write.
 import /etc/caddy/ui-managed/ip-rules-api_example_com.conf
 import /etc/caddy/ui-managed/waf-api_example_com.conf
 reverse_proxy 127.0.0.1:8080 {
@@ -255,6 +275,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 *.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -269,8 +299,8 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
-# blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+# D2 | UI-managed site: IP rules for every request, websockets included. The WAF overlay is
+# imported below, where unmanaged sites import their WAF. Files owned by caddy-waf-ui after first write.
 import /etc/caddy/ui-managed/ip-rules-wildcard_example_com.conf
 import /etc/caddy/ui-managed/waf-wildcard_example_com.conf
 reverse_proxy 127.0.0.1:8080 {
@@ -287,6 +317,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 plain.example.com {
@@ -317,6 +357,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 std.example.com {
@@ -351,6 +401,16 @@ X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
 }
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
+}
 }
 wsstd.example.com {
 # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -365,12 +425,6 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# WebSocket bypass - Coraza doesn't support WS upgrades
-@ws {
-header Connection *Upgrade*
-header Upgrade    websocket
-}
-handle @ws {
 reverse_proxy 127.0.0.1:8080 {
 header_up Host      {host}
 header_up X-Real-IP {remote_host}
@@ -378,17 +432,6 @@ header_up X-Request-ID {http.request.uuid}
 header_up X-Forwarded-Proto {scheme}
 header_down -Server
 header_down -X-Powered-By
-}
-}
-handle {
-reverse_proxy 127.0.0.1:8080 {
-header_up Host      {host}
-header_up X-Real-IP {remote_host}
-header_up X-Request-ID {http.request.uuid}
-header_up X-Forwarded-Proto {scheme}
-header_down -Server
-header_down -X-Powered-By
-}
 }
 # SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
 tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
@@ -400,6 +443,16 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }
 ws.example.com {
@@ -415,23 +468,10 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# WebSocket bypass - Coraza doesn't support WS upgrades
-@ws {
-header Connection *Upgrade*
-header Upgrade    websocket
-}
-handle @ws {
-reverse_proxy 127.0.0.1:8080 {
-header_down -Server
-header_down -X-Powered-By
-}
-}
-handle {
 import waf
 reverse_proxy 127.0.0.1:8080 {
 header_down -Server
 header_down -X-Powered-By
-}
 }
 # SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
 tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
@@ -443,5 +483,15 @@ Strict-Transport-Security   "max-age=31536000; includeSubDomains"
 X-Content-Type-Options      "nosniff"
 X-Frame-Options             "DENY"
 -Server
+}
+# SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+handle_errors {
+header {
+Strict-Transport-Security   "max-age=31536000; includeSubDomains"
+X-Content-Type-Options      "nosniff"
+X-Frame-Options             "DENY"
+-Server
+}
+respond "" {err.status_code}
 }
 }

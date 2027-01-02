@@ -91,6 +91,14 @@
   when: ingress_services | selectattr('cert_name', 'defined') | list | length > 0
   tags: [l4-networking]
 
+- name: Preflight | CrowdSec bouncer key and local API
+  ansible.builtin.include_tasks:
+    file: crowdsec_preflight.yml
+    apply:
+      tags: [l4-networking, caddy, crowdsec]
+  when: caddy_crowdsec_enabled | default(false) | bool
+  tags: [l4-networking, caddy, crowdsec]
+
 # --- Always-run support tasks (backend-independent) ---
 # These deploy certs, WAF config, and render the Caddyfile BEFORE
 # the backend-specific compose deploy. Execution order matters:

@@ -58,7 +58,7 @@ ingress_services:
     # permissions_policy: "camera=(), microphone=(), geolocation=()"
     proxy_headers:
       standard: true                   # forward Host + X-Real-IP to the backend
-      websocket: false                 # true = bypass WAF for WebSocket upgrades
+      websocket: false                 # kept for compatibility: upgrades pass the WAF like any request
       # Optional, behind Cloudflare with caddy_client_ip_headers set on the host:
       # real_ip: "{client_ip}"          # X-Real-IP value (default {remote_host})
       # forwarded_for: "{client_ip}"    # adds X-Forwarded-For and X-Forwarded-Proto
@@ -66,7 +66,7 @@ ingress_services:
       # read_timeout: 15s   # also write_timeout; upstream transport timeouts
       # response_header_timeout: 30s
     # Optional per-site options (every one keeps today's output when left out):
-    # ui_managed: false                  # false = WAF declared here, not by caddy-waf-ui
+    # ui_managed: false                  # true = caddy-waf-ui owns the WAF and IP rules (no waf_mode or waf_extra_directives)
     # waf_extra_directives:              # appended to this site's own WAF snippet
     #   - SecRequestBodyLimit 29360128
     # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}

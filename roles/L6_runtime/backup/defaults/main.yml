@@ -73,6 +73,11 @@ backup_alert_command: "/usr/bin/logger -p user.err -t hardened-backup"
 # GitHub download.
 backup_engine_install_restic: false
 
+# Longest a backup, prune, check or restore check may run before systemd stops it, marks it failed and
+# alerts. It includes the wait for the apps pull (backup_lock_wait_seconds, 30 minutes), so raise it for
+# data sets whose full backup takes hours. Also bounds the dump and archive commands inside containers.
+backup_run_timeout_seconds: 21600
+
 # Host-level Tier1 schedule (TIER-001/D14). Tier1 databases are image-discovered
 # with no app declaration, so their schedule is per-host, not per-profile.
 backup_tier1_schedule: "*-*-* 01:00:00"

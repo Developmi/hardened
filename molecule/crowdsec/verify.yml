@@ -310,3 +310,147 @@
       retries: 20
       delay: 2
       changed_when: false
+
+- name: Verify the edge bouncer wiring against the real local API
+  hosts: crowdsec_fresh
+  become: true
+  gather_facts: true
+  tags: [always]
+  vars:
+    crowdsec_lapi_port: 8088
+    caddy_crowdsec_enabled: true
+    caddy_crowdsec_relay_port: 8089
+    caddy_crowdsec_api_key: "molecule0000000000000000000000000001"  # pragma: allowlist secret
+    caddy_alert_command: /usr/bin/logger -t edge-alert-test
+    app_base_dir: /opt/edge-test
+    caddy_user_uid: 1337
+    _crowdsec_relay_address: 127.0.0.2
+    _crowdsec_relay_subnet: 127.0.0.0/8
+    relay_url: "http://127.0.0.2:8089/v1/decisions?ip=127.0.0.1"
+  tasks:
+    - name: Create the ingress directory and drop alerts of an earlier run
+      ansible.builtin.file:
+        path: "{{ app_base_dir }}/ingress"
+        state: directory
+        mode: "0755"
+
+    - name: Wire the edge
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/L4_networking/caddy"
+        tasks_from: crowdsec_host.yml
+        apply:
+          tags: [always]
+
+    - name: The relay answers with the edge key
+      ansible.builtin.uri:
+        url: "{{ relay_url }}"
+        headers:
+          X-Api-Key: "{{ caddy_crowdsec_api_key }}"
+        status_code: 200
+
+    - name: Wire the edge again
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/L4_networking/caddy"
+        tasks_from: crowdsec_host.yml
+        apply:
+          tags: [always]
+
+    - name: A second run registers nothing
+      ansible.builtin.assert:
+        that:
+          - _caddy_bouncer_probe.status == 200
+          - _caddy_crowdsec_units is not changed
+
+    - name: Rotate the key
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/L4_networking/caddy"
+        tasks_from: crowdsec_host.yml
+        apply:
+          tags: [always]
+      vars:
+        caddy_crowdsec_api_key: "molecule0000000000000000000000000002"  # pragma: allowlist secret
+
+    - name: The new key works
+      ansible.builtin.uri:
+        url: "{{ relay_url }}"
+        headers:
+          X-Api-Key: molecule0000000000000000000000000002  # pragma: allowlist secret
+        status_code: 200
+
+    # The firewall bouncer is registered "when none exists": the edge's own bouncer must not count.
+    - name: Forget the firewall bouncer, leaving only the edge's
+      ansible.builtin.shell: |
+        set -o pipefail
+        cscli bouncers list -o raw | tail -n +2 | cut -d, -f1 | grep -v '^caddy-edge' | xargs -rn1 cscli bouncers delete
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Run the firewall bouncer tasks of the hardening role
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../../roles/L2_compliance/nist_800_53/si-4/tasks/bouncer.yml"
+        apply:
+          tags: [always]
+
+    - name: List bouncers
+      ansible.builtin.command: cscli bouncers list -o json  # noqa: command-instead-of-module
+      register: _edge_bouncers
+      changed_when: false
+
+    - name: The firewall bouncer is registered again
+      ansible.builtin.assert:
+        that:
+          - (_edge_bouncers.stdout | from_json) | map(attribute='name') | reject('match', 'caddy-edge') | list | length == 1
+
+    - name: The check passes while CrowdSec runs
+      ansible.builtin.command: systemctl start caddy-crowdsec-check.service  # noqa: command-instead-of-module
+      changed_when: false
+
+    - name: Stop CrowdSec
+      ansible.builtin.systemd:
+        name: crowdsec
+        state: stopped
+
+    - name: Run the check with CrowdSec stopped
+      ansible.builtin.command: systemctl start caddy-crowdsec-check.service  # noqa: command-instead-of-module
+      register: _edge_check
+      changed_when: false
+      failed_when: _edge_check.rc == 0
+
+    - name: The alert was sent
+      ansible.builtin.command: journalctl -t edge-alert-test --no-pager  # noqa: command-instead-of-module
+      register: _edge_alert
+      changed_when: false
+      until: "'CrowdSec is unreachable' in _edge_alert.stdout"
+      retries: 5
+      delay: 2
+
+    - name: Start CrowdSec again
+      ansible.builtin.systemd:
+        name: crowdsec
+        state: started
+
+    - name: Turn the bouncer off
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/L4_networking/caddy"
+        tasks_from: crowdsec_host.yml
+        apply:
+          tags: [always]
+      vars:
+        caddy_crowdsec_enabled: false
+
+    - name: Find what is left
+      ansible.builtin.command: systemctl is-active caddy-crowdsec-relay.socket  # noqa: command-instead-of-module
+      register: _relay_left
+      changed_when: false
+      failed_when: _relay_left.rc == 0
+
+    - name: List bouncers after turning it off
+      ansible.builtin.command: cscli bouncers list -o json  # noqa: command-instead-of-module
+      register: _left_bouncers
+      changed_when: false
+
+    - name: The edge bouncer and its key are gone from the local API
+      ansible.builtin.assert:
+        that:
+          - (_left_bouncers.stdout | from_json) | map(attribute='name') | select('match', 'caddy-edge') | list | length == 0

@@ -141,6 +141,14 @@
               ip saddr 172.16.0.0/12 tcp dport { {{ docker_to_host_tcp_ports | join(', ') }} } accept
               {% endif %}
 
+              {% if caddy_crowdsec_enabled | default(false) %}
+              # Caddy's CrowdSec bouncer reaches the local API through this relay (private networks only)
+              ip saddr 172.16.0.0/12 tcp dport {{ caddy_crowdsec_relay_port }} accept
+              {% if docker_address_pool_base | default('') %}
+              ip saddr {{ docker_address_pool_base }} tcp dport {{ caddy_crowdsec_relay_port }} accept
+              {% endif %}
+              {% endif %}
+
               {% if enable_metrics_exporters | default(false) %}
               # Metrics exporters (Tailscale only)
               iifname tailscale0 tcp dport 9100 accept  # Node Exporter

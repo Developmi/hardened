@@ -24,3 +24,7 @@
       when:
         - enable_metrics_exporters | default(false) | bool
         - host_class | default('') != 'local'
+
+  post_tasks:
+    - name: "Refresh the login banner version"
+      ansible.builtin.include_tasks: ../../roles/_shared/banner_refresh.yml

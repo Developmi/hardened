@@ -161,7 +161,8 @@
         else:
             cutoff = now - datetime.timedelta(seconds=60)
         for b in bouncers:
-            if b.get("revoked"):
+            # The edge's own bouncer says nothing about the firewall bouncer.
+            if b.get("revoked") or b.get("name", "").startswith("caddy-edge"):
                 continue
             lp = b.get("last_pull")
             if not lp:

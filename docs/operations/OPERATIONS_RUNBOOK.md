@@ -640,23 +640,14 @@ Loopback-only management interface for runtime WAF mode/exclusion tuning. Deploy
 
 | Network                                        | Plane         | Members                                  | Purpose                                                     |
 | ---------------------------------------------- | ------------- | ---------------------------------------- | ----------------------------------------------------------- |
-| `public_net` (`shared_network_name`)           | Data plane    | caddy-waf + L3/L6 stacks + app upstreams | 80/443, ACME, upstream traffic                              |
+| `public_net` (`shared_network_name`)           | Data plane    | caddy-waf + L3/L6 stacks + app upstreams | 80/443, ACME, upstream traffic, metrics on 2021             |
 | `caddy-admin-net` (`caddy_admin_network_name`) | Control plane | caddy-waf + caddy-waf-ui ONLY            | admin API (caddy ⇄ UI), internal bridge created by the role |
 
 The UI is NOT attached to `public_net` — it only sees `caddy-admin-net`. This shrinks the admin trust boundary: a compromised `public_net` container could previously POST /load to the admin API; now only caddy-waf and caddy-waf-ui share the control plane. `CADDY_ADMIN_URL=http://caddy-waf:2019` resolves via Docker DNS on the admin network.
 
-**Access:**
-
-```bash
-# UI is only reachable via loopback (127.0.0.1:8080)
-# Access via SSH tunnel:
-ssh -L 8080:127.0.0.1:8080 user@<host>
-# Then open http://127.0.0.1:8080 in your browser
-```
-
 **Access via Tailscale Serve:**
 
-The UI can also be exposed to the tailnet via `tailscale serve` (HTTPS with a MagicDNS certificate, tailnet-only, never Funnel). Tailnet ACLs still apply to the serve listener: when `tailscale_acl_serve_enabled` is true in global tailnet policy (`inventory/group_vars/all/tailscale.yml`), the L2 ACL template renders an accept rule (operator sources → `tag:muscle:<serve_port>`). When `tailscale_serve_enabled` is true on the node, the host firewall (ufw/nftables) opens `<serve_port>` on `tailscale0` and activates Serve — both automatically.
+The UI only listens on loopback (127.0.0.1:8080), and an SSH tunnel does not reach it: the SSH hardening sets `AllowTcpForwarding no`. It is exposed to the tailnet via `tailscale serve` (HTTPS with a MagicDNS certificate, tailnet-only, never Funnel). Tailnet ACLs still apply to the serve listener: when `tailscale_acl_serve_enabled` is true in global tailnet policy (`inventory/group_vars/all/tailscale.yml`), the L2 ACL template renders an accept rule (operator sources → `tag:muscle:<serve_port>`). When `tailscale_serve_enabled` is true on the node, the host firewall (ufw/nftables) opens `<serve_port>` on `tailscale0` and activates Serve — both automatically.
 
 **Prerequisites (2-center canonical partition: Declarative Public vs SOPS Encrypted):**
 
@@ -739,7 +730,7 @@ curl -X POST http://127.0.0.1:8080/api/sites/<slug>/iprules \
 
 **Admin trust notes:**
 
-- The admin API uses `origins http://caddy-waf:2019 http://localhost:2019` — NOT `enforce_origin`. This is a deliberate deviation from the upstream INTEGRATION.md §4 which mandates `enforce_origin`. Rationale: Caddy v2.11.4 rejects headerless machine clients under `enforce_origin` (returns 403), and the UI's Go HTTP client sends neither Origin nor Referer headers. The `origins` allow-list permits headerless requests while still rejecting cross-origin browser requests. The Host/DNS-rebinding check is disabled on the wildcard `0.0.0.0:2019` binding (Caddy `enforceHost = !isWildcardInterface()`); residual browser protection comes from Sec-Fetch-Mode triggering the origin check. The Docker network remains the sole trust boundary — port 2019 is never published to the host.
+- The admin API listens only on `caddy-admin-net` (alias `caddy-control`), so containers on `public_net` cannot connect. It uses an `origins` allow-list, not `enforce_origin`, because Caddy rejects headerless clients such as the UI under it. Port 2019 is never published to the host. Metrics are on port 2021.
 - **Docker socket access = UI token access.** Any process that can reach the Docker socket can inspect the UI container's environment and extract `CADDY_UI_TOKEN`. The Docker socket is therefore equivalent to holding the UI token. Restrict socket access accordingly.
 - **UI action audit source:** `docker logs caddy-waf-ui` is the official source for UI action audit trail (structured JSON: actor, timestamp, action, domain).
 - **Caddyfile changes trigger container recreation.** The compose template fingerprints the host Caddyfile with `CADDYFILE_SHA256` in both services' `environment:` (bind mounts are inode-sticky — `recreate: auto` cannot detect content-only edits). A `make deploy-edge BACKEND=caddy TARGET=<host>` re-renders the file, re-computes the fingerprint and recreates the containers so they re-bind the fresh inode.
@@ -763,6 +754,34 @@ The restic backup role covers `ui-managed/` and `backups/` directories (they are
 # Check restic snapshot contents
 restic -r <repo> ls latest --path /srv/app/ingress/
 ```
+
+**Handing a site to the UI (`ui_managed`):** start with one site without websockets.
+
+1. In `ingress.yml`, set `ui_managed: true` on the site and remove its `waf_mode` and `waf_extra_directives` (the deploy refuses them). The first WAF overlay follows `waf_mode_default`.
+2. `make deploy-edge BACKEND=caddy TARGET=<host>`.
+3. Open the UI through Tailscale Serve, check the site and change the mode or add exclusions there.
+4. To go back, remove `ui_managed` and restore the old keys, then deploy again.
+
+### 4.6b CrowdSec bouncer in Caddy (optional)
+
+Refuses banned addresses inside Caddy. It acts on the real client address behind a proxy, which the firewall bouncer cannot. Off by default.
+
+**Enable:**
+
+1. The default edge image includes the `crowdsec` module. A custom `caddy_image` must too (the deploy refuses others).
+2. Add `vault_caddy_crowdsec_api_key` to SOPS (`openssl rand -hex 32`).
+3. Set `caddy_crowdsec_enabled: true` for the node, then run `make deploy-hardening` (firewall rule) and `make deploy-edge BACKEND=caddy TARGET=<host>`.
+
+Behind Cloudflare also set `caddy_client_ip_headers: [CF-Connecting-IP]`. The tailnet, `crowdsec_trusted_cidrs`, `caddy_trusted_proxies` and `caddy_crowdsec_trusted_cidrs` are never refused.
+
+The local API stays on loopback; `caddy-crowdsec-relay.socket` forwards to it from the gateway of `caddy-admin-net` and accepts only that subnet.
+
+**When CrowdSec stops:** `caddy-crowdsec-check.timer` alerts through `caddy_alert_command`. Caddy keeps the last ban list, and bans **do not expire** until CrowdSec is back. If Caddy restarts meanwhile, it starts with an empty list and lets traffic through.
+
+**Lift a ban:**
+
+- CrowdSec running: `sudo cscli decisions delete --ip <address>`; Caddy follows within a minute.
+- CrowdSec down: fix it with `sudo systemctl restart crowdsec`. If it will not start, `sudo docker restart caddy-waf` empties Caddy's list.
 
 ### 4.7 L5 - App Profiles
 

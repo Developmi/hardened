@@ -25,8 +25,8 @@
 # target_group examples: "muscle" | "<host>" | ["<host-a>", "<host-b>"]
 #
 # UI-MANAGED SITES (caddy-waf-ui contract, D2):
-#   svc.ui_managed: true  → per-slug overlay imports (ip-rules first, then waf),
-#                           NEVER import waf nor route /waf* (double coraza_waf breaks reload).
+#   svc.ui_managed: true  → per-slug overlay imports: ip-rules at site level, the waf overlay
+#                           in place of the waf snippet (never both: double coraza_waf breaks reload).
 #   svc.ui_managed: false → current behavior (import waf + route /waf* per waf_mode).
 #   Slug = DomainSlug contract: lowercase; '.'→'_'; '*'→'wildcard'; '?'→'qmark'; '-'→'_'.
 #   The role pre-creates placeholders /etc/caddy/ui-managed/{ip-rules,waf,exclusions}-{slug}.conf
@@ -37,25 +37,20 @@
 #   waf_mode_default - fallback for services without explicit waf_mode
 #   svc.waf_mode     - per-service override (enforcement | detection_only)
 #
-# WEBSOCKET: when proxy_headers.websocket=true, a @ws matcher bypasses Coraza
-# (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
+# WEBSOCKET: upgrades need nothing special. The handshake passes the same guards and WAF as any request
+# (a header match that skipped them let any request through); frames after it are not inspected.
 {
     {% if caddy_admin_enabled | default(false) %}
-    # M1 (caddy-waf-ui contract) | Admin API on the container network only:
-    #   - binds 0.0.0.0:2019 INSIDE the container so the UI (caddy-waf:2019)
-    #     and VictoriaMetrics scraping can reach it over the internal network;
-    #   - NEVER published to the host (compose publishes only 80/443);
-    #   - origins allow-list permits headerless machine clients (the UI's Go HTTP
-    #     client sends no Origin/Referer headers) while rejecting cross-origin
-    #     browser requests; enforce_origin is intentionally NOT used because
-    #     Caddy v2.11.4 rejects headerless requests under enforce_origin, which
-    #     would break UI hot-reload (POST /load always 403s);
-    #   - the Host/DNS-rebinding check is DISABLED on the wildcard 0.0.0.0:2019
-    #     binding (Caddy enforceHost = !isWildcardInterface()); residual browser
-    #     protection comes from Sec-Fetch-Mode triggering the origin check;
+    # M1 (caddy-waf-ui contract) | The admin API can replace the whole config, so it listens only on the
+    # control network: caddy-control is an alias the compose file gives this container there. Apps on the
+    # data network cannot connect. The UI reaches it as caddy-waf:2019, the role's reload as caddy-control.
+    #   - never published to the host (compose publishes only 80/443);
+    #   - the origins list permits headerless machine clients (the UI sends no Origin header) and rejects
+    #     cross-origin browser requests; enforce_origin is not used because Caddy rejects headerless
+    #     requests under it, which would break UI reloads;
     #   - mTLS (identity + client certs) is the contract §6 target state.
-    admin 0.0.0.0:2019 {
-        origins http://caddy-waf:2019 http://localhost:2019
+    admin caddy-control:2019 {
+        origins http://caddy-waf:2019 http://caddy-control:2019
     }
     {% else %}
     # AC-3 | Admin API disabled in production (default; no UI deployed)
@@ -64,6 +59,19 @@
     email {{ caddy_acme_email | default('') }}
     order coraza_waf first
     order rate_limit before basicauth
+    # Refusals (vpn_only, IP rules, sensitive paths) must run before any handle block: Caddy's default
+    # order puts handle first, which would skip them on sites with allowed_paths.
+    order abort before handle
+    order respond before handle
+{% if caddy_crowdsec_enabled | default(false) %}
+    # Bans come from the local CrowdSec API. The check runs first, websocket upgrades included.
+    order crowdsec first
+    crowdsec {
+        api_url {$CROWDSEC_LAPI_URL}
+        api_key {file./etc/caddy/crowdsec-bouncer.key}
+        enable_caddy_error
+    }
+{% endif %}
 
     # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
     metrics
@@ -96,6 +104,8 @@
     # Cloudflare real IP restoration (trusted_proxies)
     servers {
         trusted_proxies static {{ caddy_trusted_proxies | join(' ') }}
+        # Read forwarded addresses right to left: the leftmost entry is whatever the client wrote.
+        trusted_proxies_strict
 {% if caddy_expected_underscore_headers | length > 0 %}
         expected_underscore_headers {{ caddy_expected_underscore_headers | join(' ') }}
 {% endif %}
@@ -124,6 +134,18 @@
     respond "OK" 200
 }
 
+{% if caddy_admin_enabled | default(false) %}
+# Metrics for VictoriaMetrics on their own port, so that scraping needs no access to the admin API.
+:2021 {
+    handle /metrics {
+        metrics
+    }
+    handle {
+        respond 404
+    }
+}
+
+{% endif %}
 # ── WAF snippets (Coraza + OWASP CRS) ──────────────────────────────────
 # Global service protection with Coraza WAF & OWASP CRS.
 # Config and CRS rules baked into caddy-waf image at /etc/caddy/.
@@ -234,7 +256,7 @@
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:
 #       standard: false                  # forward Host + X-Real-IP to backend
-#       websocket: false                 # bypass Coraza for WS upgrades
+#       websocket: false                 # accepted, no longer changes the render
 #     x_frame_options: DENY
 #     referrer_policy: strict-origin-when-cross-origin
 #     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
@@ -296,7 +318,7 @@ transport http {
 {% set ph = svc.proxy_headers | default({}) %}
 {% set _waf_mode = svc.waf_mode | default(waf_mode_default) %}
 {% set _ui_managed = svc.ui_managed | default(false) %}
-{% set _wrap = (svc.proxy_headers | default({})).websocket | default(false) or svc.allowed_paths is defined %}
+{% set _wrap = svc.allowed_paths is defined %}
 {% set _slug = svc.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') %}
 {% set _waf_snippet = 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' %}
 {% if svc.waf_extra_directives is defined and svc.waf_extra_directives | length > 0 %}
@@ -323,8 +345,15 @@ transport http {
 {% endif %}
 {{ svc.domain }} {
     {% set _profile = ingress_security_profiles[svc.security_profile] %}
+{# The one WAF line of the site: the UI's overlay on a managed site, the role's snippet otherwise. #}
+{% set _waf_import = '/etc/caddy/ui-managed/waf-' ~ _slug ~ '.conf' if _ui_managed else (_waf_snippet if _profile.import_waf | default(false) else '') %}
     {% if _profile.import_vpn_only | default(false) %}
     import vpn_only
+    {% endif %}
+    {% if caddy_crowdsec_enabled | default(false) %}
+    # Trusted addresses (tailnet, proxy ranges, the operator's list) are never refused, whatever the list says.
+    @crowdsec_untrusted not client_ip {{ (['127.0.0.1/8', '::1', tailscale_subnet] + crowdsec_trusted_cidrs | default([]) + caddy_trusted_proxies + caddy_crowdsec_trusted_cidrs) | unique | join(' ') }}
+    crowdsec @crowdsec_untrusted
     {% endif %}
 
     # AU-12 (D6) | Access log → FILE, shared single writer across sites.
@@ -420,8 +449,8 @@ transport http {
         request_body {
             max_size {{ _bg.large.max_size | default(_bg.max_size) }}
         }
-        {% if not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
+        {% if _waf_import %}
+        import {{ _waf_import }}
         {% endif %}
     }
     {% endset %}
@@ -431,34 +460,20 @@ transport http {
     {% endif %}
 
     {% if _ui_managed %}
-    # D2 | UI-managed site: per-slug overlay imports (order: ip-rules first —
-    # blocked traffic never reaches Coraza). Files owned by caddy-waf-ui after first write.
+    # D2 | UI-managed site: IP rules for every request, websockets included. The WAF overlay is
+    # imported below, where unmanaged sites import their WAF. Files owned by caddy-waf-ui after first write.
     import /etc/caddy/ui-managed/ip-rules-{{ _slug }}.conf
-    import /etc/caddy/ui-managed/waf-{{ _slug }}.conf
     {% endif %}
 
     {% if _wrap %}
-    {% if ph.websocket | default(false) %}
-    # WebSocket bypass - Coraza doesn't support WS upgrades
-    @ws {
-        header Connection *Upgrade*
-        header Upgrade    websocket
-    }
-    handle @ws {
-        reverse_proxy {{ svc.upstream }} {
-{{ rp_inner(ph) | indent(12, true) }}
-        }
-    }
-    {% endif %}
-    {% if svc.allowed_paths is defined %}
     # Path allowlist: only these paths reach the guard, the WAF and the upstream.
     # Everything else is a 404 that costs no body read and no rate-limit slot.
     @allowed_paths path {{ svc.allowed_paths | join(' ') }}
     handle @allowed_paths {
         {% if svc.body_guard is defined %}
 {{ _guard | indent(4) }}
-        {% elif not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
+        {% elif _waf_import %}
+        import {{ _waf_import }}
         {% endif %}
         reverse_proxy {{ svc.upstream }} {
 {{ rp_inner(ph) | indent(12, true) }}
@@ -468,20 +483,8 @@ transport http {
         respond "Not Found" 404
     }
     {% else %}
-    handle {
-        {% if svc.body_guard is defined %}
-{{ _guard | indent(4) }}
-        {% elif not _ui_managed and _profile.import_waf | default(false) %}
-        import {{ _waf_snippet }}
-        {% endif %}
-        reverse_proxy {{ svc.upstream }} {
-{{ rp_inner(ph) | indent(12, true) }}
-        }
-    }
-    {% endif %}
-    {% else %}
-    {% if not _ui_managed and _profile.import_waf | default(false) and svc.body_guard is not defined %}
-    import {{ _waf_snippet }}
+    {% if _waf_import and svc.body_guard is not defined %}
+    import {{ _waf_import }}
     {% endif %}
     reverse_proxy {{ svc.upstream }} {
 {{ rp_inner(ph) | indent(8, true) }}
@@ -520,6 +523,17 @@ transport http {
         -{{ name }}
         {% endfor %}
         -Server
+    }
+
+    # SC-7 | Refusals raised as errors (WAF, rate limit, dead upstream) skip the block above.
+    handle_errors {
+        header {
+            Strict-Transport-Security   "{{ caddy_hsts_header }}"
+            X-Content-Type-Options      "nosniff"
+            X-Frame-Options             "{{ svc.x_frame_options | default('DENY') }}"
+            -Server
+        }
+        respond "" {err.status_code}
     }
 }
 {% endif %}

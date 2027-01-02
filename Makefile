@@ -183,7 +183,7 @@ tools-outdated: ## Report pins in tools/versions.mk older than the latest upstre
 	done
 	@echo "(govulncheck publishes no GitHub releases; check pkg.go.dev/golang.org/x/vuln manually)"
 
-lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift ## Run all linters
+lint: lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible check-encrypted check-dockerignore check-apps check-docker-pool check-backup-wrapper check-backup-engine check-verify-restore check-check-mode-reads check-config-tests check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-deploy-check check-seed-secrets check-secret-files check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift ## Run all linters
 
 lint-actions: ## Lint GitHub Actions workflows (skipped when none is tracked)
 	@$(EVID_SH) if ! has $(EVIDENCE_WORKFLOWS); then echo "lint-actions: no tracked workflow, skipped"; exit 0; fi; \
@@ -606,7 +606,7 @@ verify-timers:
 test-layer:
 	@$(MAKE) test LAYER=$(LAYER)
 
-.PHONY: test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
+.PHONY: check-stale-lock check-joint check-admin-api check-crowdsec-bouncer check-apt-duplicates check-ui-managed test-backup-mysql verify-restore check-verify-restore check-config-init check-brain-edge check-prune-leftovers check-bootstrap-access check-platform-version check-no-real-hosts check-public-addresses check-cloudflare-ranges remove-edge prune-leftovers lock-bootstrap-access check-waf-privacy check-config-tests check-check-mode-reads check-backup-engine check-secret-files check-seed-secrets check-deploy-check check-origin-pull-ca check-crowdsec-trusted check-crowdsec-lapi-port check-apt-duplicates check-caddy-rate-limit check-backup-summary check-backup-pull-lock check-ops-options check-container-drift check-apps check-docker-pool check-backup-wrapper help setup sync lint precommit test show-inventory \
 	tools reinstall doctor tools-outdated \
 	lint-actions lint-security lint-docker lint-shell lint-yaml lint-ansible \
 	check check-dockerignore check-exceptions check-encrypted \
@@ -693,8 +693,26 @@ check-backup-pull-lock: ## Self-test: a pull never runs during a backup (it skip
 check-backup-summary: ## Self-test: the daily backup summary (OK/FAILURE, missing, zero size, one entry per item, repository limit, read-only restic)
 	@bash tests/backup-daily-summary/run.sh
 
+check-ui-managed: ## Run the pinned caddy-waf image: websockets, IP rules, vpn_only, WAF and versioned settings on UI-managed and plain sites
+	@bash tests/ui-managed/run.sh
+
+check-stale-lock: ## Run the pinned restic: a dead run's lock is reported, a live one is not, none is removed
+	@bash tests/stale-lock/run.sh
+
+check-apt-duplicates: ## Self-test: the duplicate vendor .list next to a deb822 source is removed
+	@bash tests/apt-duplicates/run.sh
+
 check-caddy-rate-limit: ## Self-test: rate limit exclusions only skip GET/HEAD on static prefixes, unsafe patterns are refused, defaults render unchanged
 	@bash tests/caddy-rate-limit/run.sh
+
+check-crowdsec-bouncer: ## Self-test: optional CrowdSec bouncer in Caddy against a real local API (needs docker)
+	@bash tests/crowdsec-bouncer/run.sh
+
+check-admin-api: ## Self-test: only the control network reaches the Caddy admin API (needs docker)
+	@bash tests/admin-api/run.sh
+
+check-joint: ## Rendered edge + caddy-waf + caddy-waf-ui, pinned images [CADDY_UI_IMAGE=... CADDY_IMAGE=...] (needs docker)
+	@bash tests/joint/run.sh
 
 check-crowdsec-trusted: ## Self-test: the admin range is never banned by CrowdSec, held bans are purged, the range can be narrowed
 	@bash tests/crowdsec-trusted/run.sh

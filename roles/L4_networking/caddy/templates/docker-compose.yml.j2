@@ -12,10 +12,16 @@ services:
       - "443:443/tcp"
       - "443:443/udp"
     networks:
-      - {{ shared_network_name }}
-      - {{ caddy_admin_network_name }}
+      {{ shared_network_name }}: {}
+{% if caddy_admin_enabled | default(false) %}
+      {{ caddy_admin_network_name }}:
+        aliases:
+          - caddy-control
+{% else %}
+      {{ caddy_admin_network_name }}: {}
+{% endif %}
 {% for net in caddy_external_networks | default([]) %}
-      - {{ net }}
+      {{ net }}: {}
 {% endfor %}
     volumes:
       - {{ app_base_dir }}/ingress/caddy-data:/data
@@ -30,6 +36,12 @@ services:
       # {{ caddy_user_uid }}:{{ caddy_user_gid }} so it can write overlays,
       # /backups and read the audit log (contract §5/§7).
       - {{ app_base_dir }}/ingress/ui-managed:/etc/caddy/ui-managed:ro
+{% if caddy_crowdsec_enabled | default(false) %}
+      - {{ app_base_dir }}/ingress/crowdsec-bouncer.key:/etc/caddy/crowdsec-bouncer.key:ro
+{% endif %}
+{% if caddy_git_waf_rules | default('') | length > 0 %}
+      - {{ app_base_dir }}/ingress/waf-git/hardened-git.conf:/etc/caddy/owasp-crs/rules/hardened-git.conf:ro
+{% endif %}
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
     user: "{{ caddy_user_uid }}:{{ caddy_user_gid }}"
@@ -55,6 +67,14 @@ services:
     # bytes change (caddy fmt or template re-render).
     environment:
       CADDYFILE_SHA256: "{{ caddyfile_sha256 | default('') }}"
+{% if caddy_crowdsec_enabled | default(false) %}
+      CROWDSEC_LAPI_URL: "{{ caddy_crowdsec_lapi_url }}"
+      # A rotated key is a new file: this recreates the container so that it reads it.
+      CROWDSEC_KEY_SHA256: "{{ caddy_crowdsec_api_key | hash('sha256') }}"
+{% endif %}
+{% if caddy_git_waf_rules | default('') | length > 0 %}
+      CADDY_GIT_RULES_SHA256: "{{ caddy_git_waf_rules | hash('sha256') }}"
+{% endif %}
     healthcheck:
       test: ["CMD-SHELL", "pgrep caddy || exit 1"]
       interval: 30s

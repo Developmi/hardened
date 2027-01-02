@@ -43,6 +43,17 @@ caddy_audit_log_retention_days: 0
 # the runtime log then leaves the WAF logger out, because that logger prints the URL too. Services can
 # add their own with `waf_no_audit_paths`. Requests stay visible in the access log, with the URL redacted.
 caddy_waf_no_audit_paths: []
+# Derived, do not override. The global paths plus every site's waf_no_audit_paths, and the rule file that
+# carries them into the WAF blocks of UI-managed sites (empty when there is nothing to carry).
+caddy_waf_no_audit_all: >-
+  {{ (caddy_waf_no_audit_paths + (ingress_services | default([]) | selectattr('waf_no_audit_paths', 'defined')
+     | map(attribute='waf_no_audit_paths') | flatten)) | unique }}
+caddy_git_waf_rules: >-
+  {{ ('SecRule REQUEST_URI "@rx ^(?:' ~ (caddy_waf_no_audit_all | join('|'))
+      ~ ')" "id:1000101,phase:1,pass,nolog,ctl:auditEngine=Off"')
+     if caddy_waf_no_audit_all | length > 0
+     and ingress_services | default([]) | selectattr('ui_managed', 'defined') | selectattr('ui_managed') | list | length > 0
+     else '' }}
 # Size above which the audit log is rotated at the next logrotate run (daily), whatever its age.
 caddy_audit_log_max_size: 100M
 
@@ -60,3 +71,16 @@ caddy_cpu_limit: ""
 # Log in to ghcr.io before pulling the edge image (needs github_username and vault_github_token). Set it to
 # false when the image is public: no token is then needed and none is sent.
 caddy_ghcr_login: true
+
+# ─── CrowdSec bouncer in Caddy (optional) ────────────────────────────────────
+# Turned on with caddy_crowdsec_enabled in group_vars (the firewall rules read it too). It needs an edge
+# image with the crowdsec module and the CrowdSec agent on the host (make deploy-hardening).
+# Key of the edge's own bouncer, from SOPS (openssl rand -hex 32).
+caddy_crowdsec_api_key: "{{ vault_caddy_crowdsec_api_key | default('') }}"
+# Addresses never refused, on top of the tailnet, crowdsec_trusted_cidrs and caddy_trusted_proxies.
+caddy_crowdsec_trusted_cidrs: []
+# Where the edge container finds the local API: the relay on the gateway of its private network.
+caddy_crowdsec_lapi_url: >-
+  http://{{ _caddy_admin_net.network.IPAM.Config[0].Gateway | default('') }}:{{ caddy_crowdsec_relay_port }}
+# What runs when the edge can no longer pull bans. It receives one message argument.
+caddy_alert_command: "{{ backup_alert_command | default('/usr/bin/logger -p user.err -t hardened-edge') }}"

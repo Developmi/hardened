@@ -114,61 +114,11 @@
     - "backups"
   tags: [l4-networking, caddy]
 
-# ------------------------------------------------------------------------------
-# D2 | UI-MANAGED OVERLAY PLACEHOLDERS (caddy-waf-ui contract, D5)
-# ------------------------------------------------------------------------------
-# Specific import files are a HARD-FAIL for Caddy when missing, so every
-# ui_managed service needs its placeholder before first boot. Missing -> create;
-# present -> NEVER overwrite (UI owns the content after its first write).
-- name: D2 | Pre-create ip-rules placeholders for ui-managed services (empty, never overwrite)
-  ansible.builtin.copy:
-    content: ""
-    dest: "{{ app_base_dir }}/ingress/ui-managed/ip-rules-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
-    mode: "0644"
-    owner: "{{ _caddy_effective_uid | int }}"
-    group: "{{ _caddy_effective_gid | int }}"
-    force: false
-  loop: "{{ ingress_services | default([]) }}"
-  when: item.ui_managed | default(false)
-  tags: [l4-networking, caddy, d2]
-
-- name: D2 | Pre-create waf placeholders for ui-managed services (baseline DetectionOnly, never overwrite)
-  ansible.builtin.copy:
-    content: |-
-      # caddy-waf-ui managed — do not edit manually
-      # domain: {{ item.domain }} | mode: DetectionOnly | updated: {{ ansible_facts['date_time']['iso8601'] }}
-      coraza_waf {
-          directives `
-              Include /etc/caddy/coraza.conf
-              Include /etc/caddy/owasp-crs/crs-setup.conf
-              Include /etc/caddy/owasp-crs/rules/*.conf
-              SecRuleEngine DetectionOnly
-              Include /etc/caddy/ui-managed/exclusions-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf
-              SecAuditEngine RelevantOnly
-              SecAuditLog /data/logs/coraza-audit.log
-              SecAuditLogFormat JSON
-              SecAuditLogParts ABDFHKZ
-          `
-      }
-    dest: "{{ app_base_dir }}/ingress/ui-managed/waf-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
-    mode: "0644"
-    owner: "{{ _caddy_effective_uid | int }}"
-    group: "{{ _caddy_effective_gid | int }}"
-    force: false
-  loop: "{{ ingress_services | default([]) }}"
-  when: item.ui_managed | default(false)
-  tags: [l4-networking, caddy, d2]
-
-- name: D2 | Pre-create exclusions placeholders for ui-managed services (empty, never overwrite)
-  ansible.builtin.copy:
-    content: ""
-    dest: "{{ app_base_dir }}/ingress/ui-managed/exclusions-{{ item.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') }}.conf"
-    mode: "0644"
-    owner: "{{ _caddy_effective_uid | int }}"
-    group: "{{ _caddy_effective_gid | int }}"
-    force: false
-  loop: "{{ ingress_services | default([]) }}"
-  when: item.ui_managed | default(false)
+- name: D2 | UI-managed overlay placeholders
+  ansible.builtin.include_tasks:
+    file: ui_managed.yml
+    apply:
+      tags: [l4-networking, caddy, d2]
   tags: [l4-networking, caddy, d2]
 
 - name: Create host cert directory for container bind-mount
@@ -393,6 +343,7 @@
         name: "{{ caddy_admin_network_name }}"
         driver: bridge
         state: present
+      register: _caddy_admin_net
 
     # GHCR login + verify image (BEFORE the fmt runner so `docker run` can pull
     # the pinned image with registry credentials on a first deploy)
@@ -403,6 +354,8 @@
         password: "{{ vault_github_token }}"
         reauthorize: true
       register: _ghcr_login
+      # A registry session, not configuration: with reauthorize it would report a change on every run.
+      changed_when: false
       failed_when: false
       no_log: true
       when: caddy_ghcr_login | bool
@@ -614,6 +567,17 @@
         state: absent
       when: not (caddy_ui_enabled | default(false) | bool)
 
+    # Relay, bouncer key, alert timer and env file; removed again when the bouncer is turned off.
+    - name: CrowdSec | Wire the edge to the local API
+      ansible.builtin.include_tasks:
+        file: crowdsec_host.yml
+        apply:
+          tags: [l4-networking, caddy, crowdsec]
+      tags: [l4-networking, caddy, crowdsec]
+      vars:
+        _crowdsec_relay_address: "{{ _caddy_admin_net.network.IPAM.Config[0].Gateway | default('') }}"
+        _crowdsec_relay_subnet: "{{ _caddy_admin_net.network.IPAM.Config[0].Subnet | default('') }}"
+
     # Clean stale container from previous failed deploy (bind mount directory artifact)
     - name: Remove stale Caddy container with broken bind mount
       community.docker.docker_compose_v2:
@@ -682,6 +646,29 @@
     # --------------------------------------------------------------------------
     # RUNTIME VALIDATION
     # --------------------------------------------------------------------------
+    # A blocked port would leave Caddy running with an empty ban list: fail the deploy instead.
+    - name: CrowdSec | The edge container reaches the local API
+      ansible.builtin.command:
+        argv: [docker, exec, caddy-waf, sh, -c, 'wget -q -T 10 -O /dev/null "$CROWDSEC_LAPI_URL/health"']
+      register: _caddy_lapi_reach
+      changed_when: false
+      failed_when: false
+      retries: 3
+      delay: 3
+      until: _caddy_lapi_reach.rc == 0
+      when: caddy_crowdsec_enabled | default(false) | bool
+      tags: [l4-networking, caddy, crowdsec]
+
+    - name: CrowdSec | Fail when the edge container cannot reach the local API
+      ansible.builtin.fail:
+        msg: >-
+          caddy-waf cannot reach the CrowdSec local API through port {{ caddy_crowdsec_relay_port }}.
+          Run make deploy-hardening on this host so the firewall opens it to Docker networks, then deploy again.
+      when:
+        - caddy_crowdsec_enabled | default(false) | bool
+        - _caddy_lapi_reach.rc != 0
+      tags: [l4-networking, caddy, crowdsec]
+
     - name: Get Caddy container info
       community.docker.docker_container_info:
         name: caddy-waf

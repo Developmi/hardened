@@ -1,0 +1,131 @@
+---
+# ==============================================================================
+# CrowdSec bouncer in Caddy - host side (caller passes _crowdsec_relay_address/_subnet,
+# the gateway and subnet of the edge's private Docker network)
+# ==============================================================================
+# The local API stays on loopback. A systemd socket on the private network forwards to it, and only that
+# subnet may connect. A timer alerts when the edge can no longer pull bans.
+# ==============================================================================
+
+- name: CrowdSec | Wire the edge to the local API
+  when: caddy_crowdsec_enabled | default(false) | bool
+  block:
+    - name: CrowdSec | Check the key and the local API
+      ansible.builtin.import_tasks: crowdsec_preflight.yml
+
+    - name: CrowdSec | Register the edge bouncer
+      when: _caddy_bouncer_probe.status == 403
+      block:
+        - name: CrowdSec | Drop a bouncer registered with an older key
+          ansible.builtin.command: cscli bouncers delete caddy-edge  # noqa: command-instead-of-module
+          register: _caddy_bouncer_delete
+          changed_when: _caddy_bouncer_delete.rc == 0
+          failed_when: false
+
+        - name: CrowdSec | Add the edge bouncer
+          ansible.builtin.command:
+            argv: [cscli, bouncers, add, caddy-edge, --key, "{{ caddy_crowdsec_api_key }}"]
+          changed_when: true
+          no_log: true
+
+    - name: CrowdSec | Create the relay and check directory
+      ansible.builtin.file:
+        path: /etc/caddy-crowdsec
+        state: directory
+        mode: "0700"
+
+    - name: CrowdSec | Write the key the check uses
+      ansible.builtin.copy:
+        dest: /etc/caddy-crowdsec/header
+        content: "X-Api-Key: {{ caddy_crowdsec_api_key }}\n"
+        mode: "0600"
+      no_log: true
+
+    - name: CrowdSec | Install the check script
+      ansible.builtin.copy:
+        src: caddy-crowdsec-check.sh
+        dest: /usr/local/sbin/caddy-crowdsec-check
+        mode: "0755"
+
+    - name: CrowdSec | Install the relay and check units
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+        mode: "0644"
+      loop:
+        - name: caddy-crowdsec-relay.socket
+          content: |
+            [Unit]
+            Description=CrowdSec local API for the edge container
+            [Socket]
+            ListenStream={{ _crowdsec_relay_address }}:{{ caddy_crowdsec_relay_port }}
+            # The Docker network may not exist yet at boot.
+            FreeBind=true
+            IPAddressDeny=any
+            IPAddressAllow={{ _crowdsec_relay_subnet }}
+            [Install]
+            WantedBy=sockets.target
+        - name: caddy-crowdsec-relay.service
+          content: |
+            [Unit]
+            Description=Relay to the CrowdSec local API
+            Requires=caddy-crowdsec-relay.socket
+            After=caddy-crowdsec-relay.socket
+            [Service]
+            ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:{{ crowdsec_lapi_port }}
+            User=nobody
+            NoNewPrivileges=true
+            CapabilityBoundingSet=
+        - name: caddy-crowdsec-check.service
+          content: |
+            [Unit]
+            Description=Check that the edge can still pull CrowdSec bans
+            OnFailure=caddy-crowdsec-alert.service
+            [Service]
+            Type=oneshot
+            TimeoutStartSec=30
+            ExecStart=/usr/local/sbin/caddy-crowdsec-check http://127.0.0.1:{{ crowdsec_lapi_port }} /etc/caddy-crowdsec/header caddy-waf
+            ExecStart=/usr/bin/systemctl --quiet is-active caddy-crowdsec-relay.socket
+        - name: caddy-crowdsec-check.timer
+          content: |
+            [Unit]
+            Description=Every few minutes, check the edge's CrowdSec connection
+            [Timer]
+            OnBootSec=5min
+            OnUnitActiveSec=10min
+            [Install]
+            WantedBy=timers.target
+        - name: caddy-crowdsec-alert.service
+          content: |
+            [Unit]
+            Description=Alert: the edge is no longer receiving CrowdSec bans
+            [Service]
+            Type=oneshot
+            ExecStart={{ caddy_alert_command }} "CrowdSec is unreachable on %H: the edge ban list is not updated (see: journalctl -u caddy-crowdsec-check)"
+      loop_control:
+        label: "{{ item.name }}"
+      register: _caddy_crowdsec_units
+
+    - name: CrowdSec | Apply changed relay units
+      when: _caddy_crowdsec_units is changed and not ansible_check_mode
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        daemon_reload: true
+      loop: [caddy-crowdsec-relay.socket, caddy-crowdsec-relay.service]
+
+    - name: CrowdSec | Enable the relay and the check timer
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      loop: [caddy-crowdsec-relay.socket, caddy-crowdsec-check.timer]
+      when: not ansible_check_mode
+
+    - name: CrowdSec | Write the key the edge reads
+      ansible.builtin.import_tasks: crowdsec_key.yml
+
+- name: CrowdSec | Remove the relay when the bouncer is off
+  ansible.builtin.include_tasks: crowdsec_remove.yml
+  when: not (caddy_crowdsec_enabled | default(false) | bool)

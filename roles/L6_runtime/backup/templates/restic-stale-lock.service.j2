@@ -1,0 +1,11 @@
+[Unit]
+Description=Report stale restic locks ({{ ansible_hostname }})
+After=network-online.target
+Wants=network-online.target
+OnFailure=backup-engine-failed@%n.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ backup_run_timeout_seconds | default(21600) }}
+Environment="RESTIC_CACHE_DIR=/var/cache/restic"
+ExecStart=/usr/local/bin/restic-stale-lock-check.sh "{{ restic_appdata_repo_url }}"

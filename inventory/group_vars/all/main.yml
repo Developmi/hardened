@@ -134,6 +134,12 @@ crowdsec_ban_duration: 4h
 # Remediation profiles file read by the local API.
 crowdsec_profiles_path: /etc/crowdsec/profiles.yaml
 
+# Refuse banned addresses in Caddy too (caddy-crowdsec-bouncer). Behind a proxy such as Cloudflare the
+# firewall bouncer only ever sees the proxy's address, so this is the one that can act on the real client.
+caddy_crowdsec_enabled: false
+# Port on the edge's private Docker network that relays to the local API, which keeps listening on loopback.
+caddy_crowdsec_relay_port: 8089
+
 # Local API (LAPI) port used by config.yaml.local, local_api_credentials.yaml,
 # and crowdsec-firewall-bouncer.yaml.
 crowdsec_lapi_port: 8088

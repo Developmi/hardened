@@ -1,0 +1,9 @@
+---
+# A mounted file, not an environment variable: Docker shows the environment to anyone who can inspect.
+- name: CrowdSec | Write the bouncer key for the edge container
+  ansible.builtin.copy:
+    dest: "{{ app_base_dir }}/ingress/crowdsec-bouncer.key"
+    content: "{{ caddy_crowdsec_api_key }}"
+    mode: "0400"
+    owner: "{{ _caddy_effective_uid | default(caddy_user_uid) | int }}"
+  no_log: true

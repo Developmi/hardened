@@ -38,19 +38,11 @@
 # ------------------------------------------------------------------------------
 # RENDER Caddyfile
 # ------------------------------------------------------------------------------
-- name: Create Caddyfile from template
-  ansible.builtin.template:
-    src: Caddyfile.j2
-    dest: "{{ app_base_dir }}/ingress/Caddyfile"
-    mode: "0644"
-    # Effective uid/gid (1337, or 1337 + subuid offset under dockremap userns):
-    # Caddy only reads this file (ro bind), but the ephemeral `caddy fmt` runner
-    # (same image, USER 1337) must be able to OVERWRITE it in place. Under
-    # userns-remap, container root != host root, so a root-owned file is not
-    # writable by any remapped container user (docker docs + forums: ownership
-    # of bind-mount sources must match the remapped uid).
-    owner: "{{ _caddy_effective_uid | int }}"
-    group: "{{ _caddy_effective_gid | int }}"
+- name: Render the Caddyfile
+  ansible.builtin.include_tasks:
+    file: caddyfile.yml
+    apply:
+      tags: [l4-networking, ingress]
   tags: [l4-networking, ingress]
 
 # ------------------------------------------------------------------------------
@@ -124,10 +116,12 @@
 - name: Hot-reload Caddy configuration (zero-downtime)
   community.docker.docker_container_exec:
     container: caddy-waf
-    command: "sh -c 'caddy reload --config /etc/caddy/Caddyfile'"
+    argv: [sh, -c, "{{ lookup('ansible.builtin.file', 'caddy-reload.sh') }}"]
   register: caddy_reload
   failed_when: false
-  changed_when: caddy_reload.rc == 0
+  changed_when:
+    - caddy_reload.rc == 0
+    - "'unchanged' not in caddy_reload.stdout | default('')"
   when:
     - _caddy_container_check.exists | default(false)
     - _caddy_container_check.container.State.Status == 'running'
