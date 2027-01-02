@@ -51,6 +51,7 @@
     signed_by: /etc/apt/keyrings/crowdsec.asc
     state: present
   when: ansible_facts['distribution'] == 'Ubuntu'
+  register: _crowdsec_repo_ubuntu
   tags: [crowdsec, l2-compliance, nist, si-4]
 - name: "SI-4 | Add CrowdSec repository (Debian)"
   ansible.builtin.deb822_repository:
@@ -64,6 +65,23 @@
   when:
     - ansible_facts['distribution'] == 'Debian'
     - ansible_facts['distribution_major_version'] | int < 13
+  register: _crowdsec_repo_debian
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Check CrowdSec deb822 repository file exists"
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/crowdsec.sources
+  register: _crowdsec_sources_stat
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Remove legacy crowdsec.list when crowdsec.sources is present"
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/crowdsec.list
+    state: absent
+  when:
+    - (_crowdsec_repo_ubuntu is changed)
+      or (_crowdsec_repo_debian is changed)
+      or (_crowdsec_sources_stat.stat.exists | default(false))
   tags: [crowdsec, l2-compliance, nist, si-4]
 
 - name: "SI-4 | CrowdSec installed from Debian repos - packagecloud not available"
@@ -136,6 +154,74 @@
       labels:
         type: syslog
     mode: "0640"
+  notify: Restart CrowdSec
+  tags: [crowdsec, l2-compliance, nist, si-4]
+
+- name: "SI-4 | Adopt legacy CrowdSec acquisition files without duplicating or losing sources"
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import os, sys, yaml
+        check_mode = sys.argv[1] == "1"
+        covered = {"/var/log/auth.log", "/var/log/syslog"}
+        keep_empty_comment = "# Managed by hardened: sources moved to /etc/crowdsec/acquis.d/syslog.yaml\n"
+        targets = [
+            ("/etc/crowdsec/acquis.yaml", True),
+            ("/etc/crowdsec/acquis.d/setup.linux.yaml", False),
+            ("/etc/crowdsec/acquis.d/setup.sshd.yaml", False),
+        ]
+        changed = False
+        for path, keep_empty in targets:
+            if not os.path.exists(path):
+                continue
+            with open(path, "r", encoding="utf-8") as f:
+                original = f.read()
+            raw_docs = [d for d in yaml.safe_load_all(original) if d is not None]
+            if not raw_docs:
+                if keep_empty and original != keep_empty_comment:
+                    changed = True
+                    if not check_mode:
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(keep_empty_comment)
+                continue
+            kept_docs = []
+            file_changed = False
+            for doc in raw_docs:
+                if isinstance(doc, dict) and isinstance(doc.get("filenames"), list):
+                    remaining = [fn for fn in doc["filenames"] if fn not in covered]
+                    if len(remaining) != len(doc["filenames"]):
+                        file_changed = True
+                    if remaining:
+                        new_doc = dict(doc)
+                        new_doc["filenames"] = remaining
+                        kept_docs.append(new_doc)
+                    elif "source" in doc or "filename" in doc:
+                        new_doc = dict(doc)
+                        new_doc.pop("filenames", None)
+                        kept_docs.append(new_doc)
+                else:
+                    kept_docs.append(doc)
+            if not file_changed:
+                continue
+            changed = True
+            if check_mode:
+                continue
+            if not kept_docs:
+                if keep_empty:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(keep_empty_comment)
+                else:
+                    os.remove(path)
+            else:
+                with open(path, "w", encoding="utf-8") as f:
+                    yaml.safe_dump_all(kept_docs, f, sort_keys=False, explicit_start=True)
+        print("CHANGED" if changed else "UNCHANGED")
+      - "{{ '1' if ansible_check_mode else '0' }}"
+  register: _crowdsec_adopt_acquis
+  check_mode: false
+  changed_when: "'CHANGED' in _crowdsec_adopt_acquis.stdout_lines"
   notify: Restart CrowdSec
   tags: [crowdsec, l2-compliance, nist, si-4]
 

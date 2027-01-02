@@ -29,6 +29,23 @@
     - name: Set up pre-existing CrowdSec on port 8080 (upgrade scenario)
       when: "'crowdsec_upgrade' in group_names"
       block:
+        - name: Ensure audit and kern log files exist (upgrade prepare)
+          ansible.builtin.file:
+            path: /var/log/audit
+            state: directory
+            mode: "0750"
+
+        - name: Touch kern.log and audit.log (upgrade prepare)
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: touch
+            mode: "0640"
+            modification_time: preserve
+            access_time: preserve
+          loop:
+            - /var/log/kern.log
+            - /var/log/audit/audit.log
+
         - name: Install prerequisites (upgrade prepare)
           ansible.builtin.apt:
             name:
@@ -55,15 +72,12 @@
           retries: 3
           delay: 5
 
-        - name: Add CrowdSec repository (Ubuntu, upgrade prepare)
-          ansible.builtin.deb822_repository:
-            name: crowdsec
-            types: deb
-            uris: https://packagecloud.io/crowdsec/crowdsec/ubuntu/
-            suites: "{{ ansible_facts['distribution_release'] }}"
-            components: main
-            signed_by: /etc/apt/keyrings/crowdsec.asc
-            state: present
+        - name: Add legacy crowdsec.list repository (upgrade prepare)
+          ansible.builtin.copy:
+            dest: /etc/apt/sources.list.d/crowdsec.list
+            content: |
+              deb [signed-by=/etc/apt/keyrings/crowdsec.asc] https://packagecloud.io/crowdsec/crowdsec/ubuntu/ {{ ansible_facts['distribution_release'] }} main
+            mode: "0644"
 
         - name: Refresh apt cache (upgrade prepare)
           ansible.builtin.apt:
@@ -109,6 +123,58 @@
             backrefs: true
           no_log: true
           diff: false
+
+        - name: Write legacy acquis.yaml (upgrade prepare)
+          ansible.builtin.copy:
+            dest: /etc/crowdsec/acquis.yaml
+            content: |
+              ---
+              filenames:
+                - /var/log/auth.log
+                - /var/log/syslog
+              labels:
+                type: syslog
+            mode: "0640"
+
+        - name: Ensure acquis.d directory exists (upgrade prepare)
+          ansible.builtin.file:
+            path: /etc/crowdsec/acquis.d
+            state: directory
+            mode: "0750"
+
+        - name: Write legacy setup.linux.yaml with syslog and extra kern.log (upgrade prepare)
+          ansible.builtin.copy:
+            dest: /etc/crowdsec/acquis.d/setup.linux.yaml
+            content: |
+              ---
+              filenames:
+                - /var/log/syslog
+                - /var/log/kern.log
+              labels:
+                type: syslog
+            mode: "0640"
+
+        - name: Write legacy setup.sshd.yaml covered by hardened (upgrade prepare)
+          ansible.builtin.copy:
+            dest: /etc/crowdsec/acquis.d/setup.sshd.yaml
+            content: |
+              ---
+              filenames:
+                - /var/log/auth.log
+              labels:
+                type: syslog
+            mode: "0640"
+
+        - name: Write legacy setup.auditd.yaml that hardened must never touch (upgrade prepare)
+          ansible.builtin.copy:
+            dest: /etc/crowdsec/acquis.d/setup.auditd.yaml
+            content: |
+              ---
+              filenames:
+                - /var/log/audit/audit.log
+              labels:
+                type: auditd
+            mode: "0640"
 
         - name: Start CrowdSec on port 8080
           ansible.builtin.systemd:
@@ -175,10 +241,13 @@
               - python3
               - -c
               - |
-                import json, os, subprocess, yaml
+                import hashlib, json, os, subprocess, yaml
                 def stat_meta(p):
                     s = os.stat(p)
                     return {"mode": oct(s.st_mode & 0o777), "uid": s.st_uid, "gid": s.st_gid}
+                def sha256(p):
+                    with open(p, "rb") as fh:
+                        return hashlib.sha256(fh.read()).hexdigest()
                 with open("/etc/crowdsec/local_api_credentials.yaml", encoding="utf-8") as f:
                     creds = yaml.safe_load(f) or {}
                 with open("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml", encoding="utf-8") as f:
@@ -190,6 +259,7 @@
                     "api_key": bouncer.get("api_key"),
                     "creds_meta": stat_meta("/etc/crowdsec/local_api_credentials.yaml"),
                     "bouncer_meta": stat_meta("/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml"),
+                    "auditd_sha256": sha256("/etc/crowdsec/acquis.d/setup.auditd.yaml"),
                     "bouncers": [
                         {"name": b.get("name"), "type": b.get("type"), "version": b.get("version")}
                         for b in (bouncers_json or [])
