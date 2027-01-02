@@ -253,7 +253,8 @@ done
 
 # Positive control for the spoofing check: from a trusted proxy the header is the client address.
 docker rm -f "$NAME" >/dev/null
-out="$(pb "$WORK/render.yml" -e "@$WORK/catalog.json" -e '{"caddy_trusted_proxies":["0.0.0.0/0"]}')" || { echo "FAIL: render (trusted)"; exit 1; }
+SUBNET="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NAME")"
+out="$(pb "$WORK/render.yml" -e "@$WORK/catalog.json" -e "{\"caddy_trusted_proxies\":[\"$SUBNET\"]}")" || { echo "FAIL: render (trusted)"; exit 1; }
 docker run -d --name "$NAME" --network "$NAME" -p 127.0.0.1:0:443 "${GIT_MOUNTS[@]}" -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" \
   -v "$OVL:/etc/caddy/ui-managed:ro" -v "$WORK/certs:/etc/caddy/certs:ro" "$IMAGE" >/dev/null || { echo "FAIL: caddy"; exit 1; }
 PORT="$(docker port "$NAME" 443/tcp | head -1 | sed 's/.*://')"
@@ -265,7 +266,6 @@ check "ui-xff: from a trusted proxy the forwarded client address counts" is 200 
 # Default headers (X-Forwarded-For) behind a proxy that appends to what the client sent: only the
 # address the trusted proxy saw may count, never one the client wrote in front of it.
 docker rm -f "$NAME" >/dev/null
-SUBNET="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NAME")"
 out="$(pb "$WORK/render.yml" -e "@$WORK/catalog.json" -e "{\"caddy_trusted_proxies\":[\"$SUBNET\"],\"caddy_client_ip_headers\":[]}")" || { echo "FAIL: render (appending proxy)"; exit 1; }
 docker run -d --name "$NAME" --network "$NAME" -p 127.0.0.1:0:443 "${GIT_MOUNTS[@]}" -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" \
   -v "$OVL:/etc/caddy/ui-managed:ro" -v "$WORK/certs:/etc/caddy/certs:ro" "$IMAGE" >/dev/null || { echo "FAIL: caddy"; exit 1; }
