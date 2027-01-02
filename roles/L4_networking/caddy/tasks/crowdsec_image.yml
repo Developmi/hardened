@@ -1,0 +1,19 @@
+---
+# The Caddyfile of a CrowdSec edge does not load without the module: refuse before anything is written.
+- name: CrowdSec | List the modules of the edge image
+  ansible.builtin.command:
+    argv: [docker, run, --rm, --network, none, --entrypoint, caddy, "{{ caddy_image }}", list-modules]
+  register: _caddy_modules
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [l4-networking, ingress, crowdsec]
+
+- name: CrowdSec | Assert the edge image carries the bouncer module
+  ansible.builtin.assert:
+    that:
+      - "'crowdsec' in _caddy_modules.stdout_lines"
+    fail_msg: >-
+      caddy_crowdsec_enabled is true but {{ caddy_image }} has no crowdsec module (or it cannot be run here).
+      Use a caddy-waf image that includes it, or set caddy_crowdsec_enabled: false.
+  tags: [l4-networking, ingress, crowdsec]

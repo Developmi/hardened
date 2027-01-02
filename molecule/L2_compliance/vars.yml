@@ -22,6 +22,9 @@ hardening_profile: server
 admin_cidr: "100.64.0.0/10"
 ssh_allowed_sources: "100.64.0.0/10"
 allowed_ports: []
+# The edge's CrowdSec bouncer relay is opened to Docker networks only when the bouncer is on.
+caddy_crowdsec_enabled: true
+caddy_crowdsec_relay_port: 8089
 bootstrap_mode: false
 controller_ip: undefined
 

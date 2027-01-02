@@ -2,6 +2,11 @@
 # The file on disk is the `caddy fmt` form of the template, so format before comparing: otherwise every run
 # (and check mode) reports a change. `fmt -` exits non-zero when it had to reformat, and prints the result.
 # Where the image cannot run yet (first deploy), the unformatted render is written and caddy.yml formats it.
+- name: CrowdSec | Check the edge image before writing the Caddyfile
+  ansible.builtin.include_tasks: crowdsec_image.yml
+  when: caddy_crowdsec_enabled | default(false) | bool
+  tags: [l4-networking, ingress, crowdsec]
+
 - name: Format the rendered Caddyfile
   ansible.builtin.command:
     argv: [docker, run, --rm, -i, --network, none, --pull, never, --entrypoint, caddy, "{{ caddy_image }}", fmt, "-"]

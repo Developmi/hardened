@@ -66,7 +66,7 @@ ingress_services:
       # read_timeout: 15s   # also write_timeout; upstream transport timeouts
       # response_header_timeout: 30s
     # Optional per-site options (every one keeps today's output when left out):
-    # ui_managed: false                  # false = WAF declared here, not by caddy-waf-ui
+    # ui_managed: false                  # true = caddy-waf-ui owns the WAF and IP rules (no waf_mode or waf_extra_directives)
     # waf_extra_directives:              # appended to this site's own WAF snippet
     #   - SecRequestBodyLimit 29360128
     # rate_limit: {zone: app, key: "{client_ip}", events: 120, window: 1m}

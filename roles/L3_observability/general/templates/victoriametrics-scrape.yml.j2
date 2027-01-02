@@ -33,7 +33,7 @@ scrape_configs:
     static_configs:
       - targets: ['blackbox-exporter:{{ observability_blackbox_port }}']
 
-  # --- Caddy Edge Proxy (Admin API /metrics, contract M1) ---
+  # --- Caddy Edge Proxy (metrics port, contract M1) ---
   # Requires caddy_admin_enabled: true — one flag, two consumers (the
   # caddy-waf-ui and VictoriaMetrics). Scraped over the shared
   # observability/public_net network; the admin endpoint is NEVER
@@ -41,7 +41,7 @@ scrape_configs:
 {% if caddy_admin_enabled | default(false) %}
   - job_name: 'caddy'
     static_configs:
-      - targets: ['caddy-waf:2019']
+      - targets: ['caddy-waf:2021']
         labels:
           instance: '{{ inventory_hostname }}'
 {% endif %}

@@ -323,8 +323,8 @@
     - name: "THEN: caddy service joins BOTH public_net and caddy-admin-net (D7)"
       ansible.builtin.assert:
         that:
-          - "'- public_net' in compose_content.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
-          - "'- caddy-admin-net' in compose_content.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
+          - "'public_net: {}' in compose_content.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
+          - "'caddy-admin-net:' in compose_content.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
         fail_msg: "SDD Failed: caddy service is not on both public_net and caddy-admin-net"
         success_msg: "caddy service joins public_net (data plane) + caddy-admin-net (control plane)"
 
@@ -903,7 +903,7 @@
     - name: "THEN: Compose joins the external app network on caddy only"
       ansible.builtin.assert:
         that:
-          - "'- app_edge' in edge_compose.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
+          - "'app_edge: {}' in edge_compose.split('caddy:')[1].split('networks:')[1].split('volumes:')[0]"
           - "'app_edge:\n    external: true' in edge_compose"
 
     - name: "THEN: Edge memory limit follows the host override and defaults to 1G"

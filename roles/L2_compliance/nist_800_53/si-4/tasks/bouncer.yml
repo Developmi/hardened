@@ -40,7 +40,8 @@
   no_log: true
   when:
     - not (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] | int >= 13)
-    - (crowdsec_bouncers_list.stdout_lines | default([])) | length <= 1
+    # Only the header line is left. The edge's own bouncer (caddy-edge) is not a firewall bouncer.
+    - (crowdsec_bouncers_list.stdout_lines | default([])) | reject('match', 'caddy-edge') | list | length <= 1
   changed_when: true
   tags: [crowdsec, l2-compliance, nist, si-4]
 

@@ -12,10 +12,16 @@ services:
       - "443:443/tcp"
       - "443:443/udp"
     networks:
-      - {{ shared_network_name }}
-      - {{ caddy_admin_network_name }}
+      {{ shared_network_name }}: {}
+{% if caddy_admin_enabled | default(false) %}
+      {{ caddy_admin_network_name }}:
+        aliases:
+          - caddy-control
+{% else %}
+      {{ caddy_admin_network_name }}: {}
+{% endif %}
 {% for net in caddy_external_networks | default([]) %}
-      - {{ net }}
+      {{ net }}: {}
 {% endfor %}
     volumes:
       - {{ app_base_dir }}/ingress/caddy-data:/data
@@ -51,6 +57,11 @@ services:
 {% endif %}
         reservations:
           memory: "512M"
+{% if caddy_crowdsec_enabled | default(false) %}
+    # CrowdSec local API address and bouncer key.
+    env_file:
+      - .caddy-crowdsec.env
+{% endif %}
     # CADDYFILE_SHA256 is a content fingerprint of the host Caddyfile. Bind
     # mounts are inode-sticky, so `recreate: auto` only reacts to config/env
     # changes, never to content-only edits. Changing this env var forces Compose

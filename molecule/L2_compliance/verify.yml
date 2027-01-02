@@ -70,6 +70,13 @@
         src: /etc/nftables.conf
       register: _nft_conf_slurp
 
+    - name: "ASSERT: the CrowdSec relay port is open to Docker networks only"
+      ansible.builtin.assert:
+        that:
+          - "'ip saddr 172.16.0.0/12 tcp dport 8089 accept' in (_nft_conf_slurp.content | b64decode)"
+          - "(_nft_conf_slurp.content | b64decode) is not regex('\n *tcp dport 8089 accept')"
+        fail_msg: "The CrowdSec relay rule is missing or open to every source."
+
     - name: "ASSERT: /etc/nftables.conf contains table inet filter and policy drop"
       ansible.builtin.assert:
         that:

@@ -71,3 +71,13 @@ caddy_cpu_limit: ""
 # Log in to ghcr.io before pulling the edge image (needs github_username and vault_github_token). Set it to
 # false when the image is public: no token is then needed and none is sent.
 caddy_ghcr_login: true
+
+# ─── CrowdSec bouncer in Caddy (optional) ────────────────────────────────────
+# Turned on with caddy_crowdsec_enabled in group_vars (the firewall rules read it too). It needs an edge
+# image with the crowdsec module and the CrowdSec agent on the host (make deploy-hardening).
+# Key of the edge's own bouncer, from SOPS (openssl rand -hex 32).
+caddy_crowdsec_api_key: "{{ vault_caddy_crowdsec_api_key | default('') }}"
+# Addresses never refused, on top of the tailnet, crowdsec_trusted_cidrs and caddy_trusted_proxies.
+caddy_crowdsec_trusted_cidrs: []
+# What runs when the edge can no longer pull bans. It receives one message argument.
+caddy_alert_command: "{{ backup_alert_command | default('/usr/bin/logger -p user.err -t hardened-edge') }}"

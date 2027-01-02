@@ -41,21 +41,16 @@
 # (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
 {
     {% if caddy_admin_enabled | default(false) %}
-    # M1 (caddy-waf-ui contract) | Admin API on the container network only:
-    #   - binds 0.0.0.0:2019 INSIDE the container so the UI (caddy-waf:2019)
-    #     and VictoriaMetrics scraping can reach it over the internal network;
-    #   - NEVER published to the host (compose publishes only 80/443);
-    #   - origins allow-list permits headerless machine clients (the UI's Go HTTP
-    #     client sends no Origin/Referer headers) while rejecting cross-origin
-    #     browser requests; enforce_origin is intentionally NOT used because
-    #     Caddy v2.11.4 rejects headerless requests under enforce_origin, which
-    #     would break UI hot-reload (POST /load always 403s);
-    #   - the Host/DNS-rebinding check is DISABLED on the wildcard 0.0.0.0:2019
-    #     binding (Caddy enforceHost = !isWildcardInterface()); residual browser
-    #     protection comes from Sec-Fetch-Mode triggering the origin check;
+    # M1 (caddy-waf-ui contract) | The admin API can replace the whole config, so it listens only on the
+    # control network: caddy-control is an alias the compose file gives this container there. Apps on the
+    # data network cannot connect. The UI reaches it as caddy-waf:2019, the role's reload as caddy-control.
+    #   - never published to the host (compose publishes only 80/443);
+    #   - the origins list permits headerless machine clients (the UI sends no Origin header) and rejects
+    #     cross-origin browser requests; enforce_origin is not used because Caddy rejects headerless
+    #     requests under it, which would break UI reloads;
     #   - mTLS (identity + client certs) is the contract §6 target state.
-    admin 0.0.0.0:2019 {
-        origins http://caddy-waf:2019 http://localhost:2019
+    admin caddy-control:2019 {
+        origins http://caddy-waf:2019 http://caddy-control:2019
     }
     {% else %}
     # AC-3 | Admin API disabled in production (default; no UI deployed)
@@ -68,6 +63,15 @@
     # order puts handle first, which would skip them on sites with websocket or allowed_paths.
     order abort before handle
     order respond before handle
+{% if caddy_crowdsec_enabled | default(false) %}
+    # Bans come from the local CrowdSec API. The check runs first, websocket upgrades included.
+    order crowdsec first
+    crowdsec {
+        api_url {$CROWDSEC_LAPI_URL}
+        api_key {env.CROWDSEC_API_KEY}
+        enable_caddy_error
+    }
+{% endif %}
 
     # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
     metrics
@@ -130,6 +134,18 @@
     respond "OK" 200
 }
 
+{% if caddy_admin_enabled | default(false) %}
+# Metrics for VictoriaMetrics on their own port, so that scraping needs no access to the admin API.
+:2021 {
+    handle /metrics {
+        metrics
+    }
+    handle {
+        respond 404
+    }
+}
+
+{% endif %}
 # ── WAF snippets (Coraza + OWASP CRS) ──────────────────────────────────
 # Global service protection with Coraza WAF & OWASP CRS.
 # Config and CRS rules baked into caddy-waf image at /etc/caddy/.
@@ -333,6 +349,11 @@ transport http {
 {% set _waf_import = '/etc/caddy/ui-managed/waf-' ~ _slug ~ '.conf' if _ui_managed else (_waf_snippet if _profile.import_waf | default(false) else '') %}
     {% if _profile.import_vpn_only | default(false) %}
     import vpn_only
+    {% endif %}
+    {% if caddy_crowdsec_enabled | default(false) %}
+    # Trusted addresses (tailnet, proxy ranges, the operator's list) are never refused, whatever the list says.
+    @crowdsec_untrusted not client_ip {{ (['127.0.0.1/8', '::1', tailscale_subnet] + crowdsec_trusted_cidrs | default([]) + caddy_trusted_proxies + caddy_crowdsec_trusted_cidrs) | unique | join(' ') }}
+    crowdsec @crowdsec_untrusted
     {% endif %}
 
     # AU-12 (D6) | Access log → FILE, shared single writer across sites.

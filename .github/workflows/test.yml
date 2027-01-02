@@ -95,4 +95,4 @@ jobs:
         run: make tools
 
       - name: Websockets, IP rules and WAF on the pinned image
-        run: make check-ui-managed check-waf-privacy
+        run: make check-ui-managed check-waf-privacy check-crowdsec-bouncer check-admin-api
