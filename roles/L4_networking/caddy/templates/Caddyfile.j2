@@ -100,6 +100,8 @@
     # Cloudflare real IP restoration (trusted_proxies)
     servers {
         trusted_proxies static {{ caddy_trusted_proxies | join(' ') }}
+        # Read forwarded addresses right to left: the leftmost entry is whatever the client wrote.
+        trusted_proxies_strict
 {% if caddy_expected_underscore_headers | length > 0 %}
         expected_underscore_headers {{ caddy_expected_underscore_headers | join(' ') }}
 {% endif %}

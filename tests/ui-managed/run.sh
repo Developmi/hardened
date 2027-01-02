@@ -262,5 +262,18 @@ for n in 1 2 3; do got="$(code git-limit /app -H "CF-Connecting-IP: 198.51.100.$
 check "git-limit: behind a trusted proxy each client has its own bucket" is 200 "$got"
 check "ui-xff: from a trusted proxy the forwarded client address counts" is 200 "$(code ui-xff /app -H 'CF-Connecting-IP: 192.0.2.7')"
 
+# Default headers (X-Forwarded-For) behind a proxy that appends to what the client sent: only the
+# address the trusted proxy saw may count, never one the client wrote in front of it.
+docker rm -f "$NAME" >/dev/null
+SUBNET="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NAME")"
+out="$(pb "$WORK/render.yml" -e "@$WORK/catalog.json" -e "{\"caddy_trusted_proxies\":[\"$SUBNET\"],\"caddy_client_ip_headers\":[]}")" || { echo "FAIL: render (appending proxy)"; exit 1; }
+docker run -d --name "$NAME" --network "$NAME" -p 127.0.0.1:0:443 "${GIT_MOUNTS[@]}" -v "$WORK/Caddyfile:/etc/caddy/Caddyfile:ro" \
+  -v "$OVL:/etc/caddy/ui-managed:ro" -v "$WORK/certs:/etc/caddy/certs:ro" "$IMAGE" >/dev/null || { echo "FAIL: caddy"; exit 1; }
+PORT="$(docker port "$NAME" 443/tcp | head -1 | sed 's/.*://')"
+for _ in $(seq 30); do [ "$(code git-ws /app)" = 200 ] && break; sleep 1; done
+check "ui-xff: the address the proxy appended counts" is 200 "$(code ui-xff /app -H 'X-Forwarded-For: 192.0.2.7')"
+check "ui-xff: an address the client put in front of it is ignored" is 000 \
+  "$(code ui-xff /app -H 'X-Forwarded-For: 192.0.2.7, 203.0.113.9')"
+
 [ "$fail" -eq 0 ] && echo "ui-managed: ok"
 exit "$fail"
