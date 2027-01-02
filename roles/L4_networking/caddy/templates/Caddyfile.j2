@@ -37,8 +37,8 @@
 #   waf_mode_default - fallback for services without explicit waf_mode
 #   svc.waf_mode     - per-service override (enforcement | detection_only)
 #
-# WEBSOCKET: when proxy_headers.websocket=true, a @ws matcher bypasses Coraza
-# (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
+# WEBSOCKET: upgrades need nothing special. The handshake passes the same guards and WAF as any request
+# (a header match that skipped them let any request through); frames after it are not inspected.
 {
     {% if caddy_admin_enabled | default(false) %}
     # M1 (caddy-waf-ui contract) | The admin API can replace the whole config, so it listens only on the
@@ -60,7 +60,7 @@
     order coraza_waf first
     order rate_limit before basicauth
     # Refusals (vpn_only, IP rules, sensitive paths) must run before any handle block: Caddy's default
-    # order puts handle first, which would skip them on sites with websocket or allowed_paths.
+    # order puts handle first, which would skip them on sites with allowed_paths.
     order abort before handle
     order respond before handle
 {% if caddy_crowdsec_enabled | default(false) %}
@@ -256,7 +256,7 @@
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:
 #       standard: false                  # forward Host + X-Real-IP to backend
-#       websocket: false                 # bypass Coraza for WS upgrades
+#       websocket: false                 # accepted, no longer changes the render
 #     x_frame_options: DENY
 #     referrer_policy: strict-origin-when-cross-origin
 #     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
@@ -318,7 +318,7 @@ transport http {
 {% set ph = svc.proxy_headers | default({}) %}
 {% set _waf_mode = svc.waf_mode | default(waf_mode_default) %}
 {% set _ui_managed = svc.ui_managed | default(false) %}
-{% set _wrap = (svc.proxy_headers | default({})).websocket | default(false) or svc.allowed_paths is defined %}
+{% set _wrap = svc.allowed_paths is defined %}
 {% set _slug = svc.domain | lower | replace('.', '_') | replace('*', 'wildcard') | replace('?', 'qmark') | replace('-', '_') %}
 {% set _waf_snippet = 'waf_enforcement' if _waf_mode == 'enforcement' else 'waf' %}
 {% if svc.waf_extra_directives is defined and svc.waf_extra_directives | length > 0 %}
@@ -466,19 +466,6 @@ transport http {
     {% endif %}
 
     {% if _wrap %}
-    {% if ph.websocket | default(false) %}
-    # WebSocket bypass - Coraza doesn't support WS upgrades
-    @ws {
-        header Connection *Upgrade*
-        header Upgrade    websocket
-    }
-    handle @ws {
-        reverse_proxy {{ svc.upstream }} {
-{{ rp_inner(ph) | indent(12, true) }}
-        }
-    }
-    {% endif %}
-    {% if svc.allowed_paths is defined %}
     # Path allowlist: only these paths reach the guard, the WAF and the upstream.
     # Everything else is a 404 that costs no body read and no rate-limit slot.
     @allowed_paths path {{ svc.allowed_paths | join(' ') }}
@@ -495,18 +482,6 @@ transport http {
     handle {
         respond "Not Found" 404
     }
-    {% else %}
-    handle {
-        {% if svc.body_guard is defined %}
-{{ _guard | indent(4) }}
-        {% elif _waf_import %}
-        import {{ _waf_import }}
-        {% endif %}
-        reverse_proxy {{ svc.upstream }} {
-{{ rp_inner(ph) | indent(12, true) }}
-        }
-    }
-    {% endif %}
     {% else %}
     {% if _waf_import and svc.body_guard is not defined %}
     import {{ _waf_import }}

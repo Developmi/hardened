@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROLE="$ROOT/roles/L4_networking/caddy"
 REF="$(awk -F'"' '/^caddy_image:/ {print $2}' "$ROOT/inventory/group_vars/all/images.yml" | sed 's/:v.*//')"
 DIGEST="$(awk -F'"' '/^caddy_image_digest:/ {print $2}' "$ROOT/inventory/group_vars/all/images.yml")"
-IMAGE="$REF@$DIGEST"
+IMAGE="${CADDY_IMAGE:-$REF@$DIGEST}"
 NAME="ui-managed-test-$$"
 WORK="$(mktemp -d)"
 fail=0
@@ -120,6 +120,7 @@ while IFS= read -r line; do
 done
 if [ -n "$upgrade" ]; then
   printf 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'
+  exec cat # what the client sends after the handshake comes back
 else
   printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok'
 fi
@@ -153,10 +154,31 @@ for s in git-ws git-paths-ws ui-ws ui-paths-ws ui-guard-ws; do
   check "$s: plain request is served" is 200 "$(code "$s" /app)"
   check "$s: attack is blocked by the WAF" is 403 "$(code "$s" "$ATTACK")"
 done
-# The WAF is bypassed for the upgrade itself, on managed and unmanaged sites alike.
-for s in git-ws ui-ws; do
-  check "$s: upgrade is not inspected by the WAF" is 101 "$(ws "$s" "$ATTACK")"
+# The handshake is a request like any other: upgrade headers are no way around the WAF.
+cat >"$WORK/echo.py" <<'PY'
+import base64, os, socket, ssl, sys
+host, port = sys.argv[1], int(sys.argv[2])
+key = base64.b64encode(os.urandom(16)).decode()
+ctx = ssl._create_unverified_context()
+with ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), 3), server_hostname=host) as s:
+    s.sendall(f"GET /app HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\nConnection: Upgrade\r\n"
+              "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {key}\r\n\r\n".encode())
+    data = b""
+    while b"\r\n\r\n" not in data:
+        data += s.recv(4096)
+    for n in range(3):
+        s.sendall(b"frame-%d\n" % n)
+        while b"frame-%d\n" % n not in data:
+            data += s.recv(4096) or sys.exit("closed")
+PY
+for s in git-ws git-paths-ws ui-ws ui-paths-ws ui-guard-ws; do
+  check "$s: data flows both ways after the upgrade" timeout 10 python3 -I "$WORK/echo.py" "$s.test" "$PORT"
+  check "$s: an attack in the upgrade request is blocked" is 403 "$(ws "$s" "$ATTACK")"
+  got="$(code "$s" /app -H 'Connection: Upgrade' -H 'Upgrade: websocket' --data 'q=<script>alert(1)</script>' -H 'Content-Type: application/json')"
+  check "$s: a POST dressed as an upgrade is refused ($got)" grep -qE '^(400|403)$' <<<"$got"
 done
+check "ui-guard-ws: a body type guard also covers upgrade requests" is 415 "$(code ui-guard-ws /app -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Content-Type: text/xml' -d x)"
+check "ui-guard-ws: sensitive paths are refused on upgrades" is 403 "$(ws ui-guard-ws /app/x.bak)"
 check "ui-plain: attack is blocked by the WAF" is 403 "$(code ui-plain "$ATTACK")"
 check "ui-guard-ws: unexpected body type is refused" is 415 "$(code ui-guard-ws /app -H 'Content-Type: text/xml' -d x)"
 check "ui-paths: path outside the allowlist is 404" is 404 "$(code ui-paths /other)"
@@ -172,7 +194,7 @@ for s in git-vpn git-vpn-paths git-vpn-ws ui-vpn-ws; do
 done
 for s in git-plain git-ws git-paths-ws ui-ws ui-paths-ws; do
   check "$s: sensitive paths are refused" is 403 "$(code "$s" /app/.env)"
-  [ "$s" = git-plain ] || check "$s: the refusal comes from the edge, not the backend" is Forbidden "$(curl -ks --max-time 3 --resolve "$s.test:$PORT:127.0.0.1" "https://$s.test:$PORT/app/x.bak")"
+  [ "$s" != git-paths-ws ] && [ "$s" != ui-paths-ws ] || check "$s: the refusal comes from the edge, not the backend" is Forbidden "$(curl -ks --max-time 3 --resolve "$s.test:$PORT:127.0.0.1" "https://$s.test:$PORT/app/x.bak")"
 done
 check "ui-redir-ws: redirect form blocks plain requests" is 401 "$(code ui-redir-ws /app)"
 check "ui-redir-ws: redirect form blocks websockets" is 401 "$(ws ui-redir-ws)"

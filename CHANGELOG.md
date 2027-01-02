@@ -12,6 +12,7 @@ status: active
 
 ### Security
 
+- On sites with `proxy_headers.websocket`, any request carrying `Connection: Upgrade` and `Upgrade: websocket`, a POST included, skipped the WAF. The bypass is removed: Coraza handles upgrades, so the handshake is inspected like any request. The `websocket` key no longer changes the render.
 - Sites with `websocket` or `allowed_paths` skipped `vpn_only`, the sensitive path block and UI IP rules, because Caddy runs `handle` before `abort` and `respond`. The order is now set globally. **Check your catalog for sites with those options and redeploy the edge.**
 - The admin API (UI enabled) listened on every interface, so any container on the shared network could replace the edge configuration. It now listens only on `caddy-admin-net` (alias `caddy-control`). Metrics moved to port `2021`.
 - A client could choose its own address for IP rules and rate limits by sending `X-Forwarded-For` through a proxy that appends to it. `trusted_proxies_strict` is now set.

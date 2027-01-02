@@ -37,8 +37,8 @@
 #   waf_mode_default - fallback for services without explicit waf_mode
 #   svc.waf_mode     - per-service override (enforcement | detection_only)
 #
-# WEBSOCKET: when proxy_headers.websocket=true, a @ws matcher bypasses Coraza
-# (Coraza doesn't support WS upgrades). All other HTTP goes through WAF.
+# WEBSOCKET: upgrades need nothing special. The handshake passes the same guards and WAF as any request
+# (a header match that skipped them let any request through); frames after it are not inspected.
 {
 # M1 (caddy-waf-ui contract) | The admin API can replace the whole config, so it listens only on the
 # control network: caddy-control is an alias the compose file gives this container there. Apps on the
@@ -55,7 +55,7 @@ email user@example.com
 order coraza_waf first
 order rate_limit before basicauth
 # Refusals (vpn_only, IP rules, sensitive paths) must run before any handle block: Caddy's default
-# order puts handle first, which would skip them on sites with websocket or allowed_paths.
+# order puts handle first, which would skip them on sites with allowed_paths.
 order abort before handle
 order respond before handle
 # Enable Caddy HTTP metrics collection (caddy_http_*); served on the admin /metrics endpoint.
@@ -198,7 +198,7 @@ abort @denied_vpn
 #     waf_mode: enforcement              # optional, overrides waf_mode_default
 #     proxy_headers:
 #       standard: false                  # forward Host + X-Real-IP to backend
-#       websocket: false                 # bypass Coraza for WS upgrades
+#       websocket: false                 # accepted, no longer changes the render
 #     x_frame_options: DENY
 #     referrer_policy: strict-origin-when-cross-origin
 #     csp: "default-src 'self'; script-src 'self' 'unsafe-inline'..."
@@ -425,12 +425,6 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# WebSocket bypass - Coraza doesn't support WS upgrades
-@ws {
-header Connection *Upgrade*
-header Upgrade    websocket
-}
-handle @ws {
 reverse_proxy 127.0.0.1:8080 {
 header_up Host      {host}
 header_up X-Real-IP {remote_host}
@@ -438,17 +432,6 @@ header_up X-Request-ID {http.request.uuid}
 header_up X-Forwarded-Proto {scheme}
 header_down -Server
 header_down -X-Powered-By
-}
-}
-handle {
-reverse_proxy 127.0.0.1:8080 {
-header_up Host      {host}
-header_up X-Real-IP {remote_host}
-header_up X-Request-ID {http.request.uuid}
-header_up X-Forwarded-Proto {scheme}
-header_down -Server
-header_down -X-Powered-By
-}
 }
 # SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
 tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {
@@ -485,23 +468,10 @@ format json
 }
 import perimeter_hardening
 import rate_limiting
-# WebSocket bypass - Coraza doesn't support WS upgrades
-@ws {
-header Connection *Upgrade*
-header Upgrade    websocket
-}
-handle @ws {
-reverse_proxy 127.0.0.1:8080 {
-header_down -Server
-header_down -X-Powered-By
-}
-}
-handle {
 import waf
 reverse_proxy 127.0.0.1:8080 {
 header_down -Server
 header_down -X-Powered-By
-}
 }
 # SC-8 / SC-13 | Cloudflare Origin Certificate (static, no ACME)
 tls /etc/caddy/certs/testclient/fullchain.pem /etc/caddy/certs/testclient/privkey.pem {

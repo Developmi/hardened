@@ -58,7 +58,7 @@ ingress_services:
     # permissions_policy: "camera=(), microphone=(), geolocation=()"
     proxy_headers:
       standard: true                   # forward Host + X-Real-IP to the backend
-      websocket: false                 # true = bypass WAF for WebSocket upgrades
+      websocket: false                 # kept for compatibility: upgrades pass the WAF like any request
       # Optional, behind Cloudflare with caddy_client_ip_headers set on the host:
       # real_ip: "{client_ip}"          # X-Real-IP value (default {remote_host})
       # forwarded_for: "{client_ip}"    # adds X-Forwarded-For and X-Forwarded-Proto
