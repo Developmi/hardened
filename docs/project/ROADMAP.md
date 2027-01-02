@@ -187,7 +187,6 @@ This project starts at v6.0.0. Prior development history (v1.0.0 - v5.5.0) is ma
 ## Future Implementations (Backlog)
 
 - **Completed (v9.11.0)**: optional CrowdSec bouncer inside Caddy (`caddy-crowdsec-bouncer`), so that bans act on the real client address behind a proxy such as Cloudflare, where the firewall bouncer only sees the proxy.
-- [ ] **Default edge image with the bouncer module**: raise `caddy_image_digest` once the caddy-waf release that carries it is tagged.
 - [ ] **History and charts in Grafana**: move historical WAF records and charts to Grafana. Caddy logs stay visible in caddy-waf-ui, so that daily work needs no second dashboard.
 - [ ] **caddy-waf-ui without hardened**: keep the UI usable with any Caddy setup that follows its documented file and variable contract; hardened is one consumer, not a requirement.
 

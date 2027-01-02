@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Optional CrowdSec bouncer on the edge, against a real local API. The parts that need the Caddy module run
-# with CADDY_CROWDSEC_IMAGE, or with the pinned image once it carries the module.
+# Optional CrowdSec bouncer on the edge, against a real local API, with the pinned image (or
+# CADDY_CROWDSEC_IMAGE).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROLE="$ROOT/roles/L4_networking/caddy"
@@ -86,16 +86,13 @@ cat >"$WORK/image.yml" <<PB
     - ansible.builtin.include_tasks: $ROLE/tasks/crowdsec_image.yml
 PB
 image_check() { pb "$WORK/image.yml" -e "caddy_image=$1"; }
-if ! docker run --rm --network none --entrypoint caddy "$PINNED" list-modules 2>/dev/null | grep -qx crowdsec; then
-  out="$(image_check "$PINNED")"
-  check "an image without the module is refused" test $? -ne 0
-  check "the refusal says what is missing" grep -q 'has no crowdsec module' <<<"$out"
-fi
+# The local API image has no caddy module to offer.
+out="$(image_check "$LAPI_IMAGE")"
+check "an image without the module is refused" test $? -ne 0
+check "the refusal says what is missing" grep -q 'has no crowdsec module' <<<"$out"
 
 if ! docker run --rm --network none --entrypoint caddy "$IMAGE" list-modules 2>/dev/null | grep -qx crowdsec; then
-  echo "SKIP: no image with the crowdsec module (set CADDY_CROWDSEC_IMAGE); bouncer behaviour not tested"
-  [ "$fail" -eq 0 ] && echo "crowdsec-bouncer: ok"
-  exit "$fail"
+  echo "FAIL: $IMAGE has no crowdsec module"; exit 1
 fi
 out="$(image_check "$IMAGE")"; check "an image with the module is accepted" test $? -eq 0
 

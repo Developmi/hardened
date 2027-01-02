@@ -768,7 +768,7 @@ Refuses banned addresses inside Caddy. It acts on the real client address behind
 
 **Enable:**
 
-1. Use an edge image that includes the `crowdsec` module (the deploy refuses others).
+1. The default edge image includes the `crowdsec` module. A custom `caddy_image` must too (the deploy refuses others).
 2. Add `vault_caddy_crowdsec_api_key` to SOPS (`openssl rand -hex 32`).
 3. Set `caddy_crowdsec_enabled: true` for the node, then run `make deploy-hardening` (firewall rule) and `make deploy-edge BACKEND=caddy TARGET=<host>`.
 

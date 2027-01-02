@@ -20,7 +20,7 @@ status: active
 
 ### Added
 
-- Optional CrowdSec bouncer inside Caddy (`caddy_crowdsec_enabled`, off by default), with its own key from SOPS, a relay to the local API on the private Docker network, a check timer that alerts when bans stop arriving, and trusted addresses that are never refused. Needs an edge image with the module.
+- Optional CrowdSec bouncer inside Caddy (`caddy_crowdsec_enabled`, off by default), with its own key from SOPS, a relay to the local API on the private Docker network, a check timer that alerts when bans stop arriving, and trusted addresses that are never refused. The default edge image carries the module.
 - Daily check that reports stale restic locks. It never removes one.
 - `ui_managed` sites: websocket upgrades and `waf_no_audit_paths` behave as on the other sites. `waf_mode` and `waf_extra_directives` are now refused on them instead of being silently ignored.
 
@@ -32,6 +32,7 @@ status: active
 
 ### Changed
 
+- Default edge image is caddy-waf `v3.11.0`, which adds the CrowdSec module (off until enabled). Redeploying the edge recreates the container.
 - Default caddy-waf-ui image is `v1.5.0`. Saved exclusions now reach the running WAF, IP rules match the visitor behind a proxy, and the audit log no longer stores request bodies.
 
 ### Upgrade Notes
